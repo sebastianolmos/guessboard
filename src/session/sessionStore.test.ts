@@ -295,6 +295,62 @@ describe('session store selection', () => {
     expect(state.selectionNotice).toBeNull();
     expect(getSelectedCount(state.slots)).toBe(24);
   });
+
+  it('selects all characters newest first, preserves existing positions and deselects all', async () => {
+    const harness = createHarness();
+
+    await harness.store.getState().importFiles([makeFile('uno.jpg')]);
+    await harness.store.getState().importFiles([makeFile('dos.jpg')]);
+    await harness.store.getState().importFiles([makeFile('tres.jpg')]);
+
+    const [unoId, dosId, tresId] = Object.keys(
+      harness.store.getState().characters,
+    );
+    harness.store.getState().selectCharacter(dosId!);
+
+    harness.store.getState().selectAllCharacters();
+    let state = harness.store.getState();
+
+    expect(state.slots.slice(0, 4)).toEqual([dosId, tresId, unoId, null]);
+    expect(getSelectedCount(state.slots)).toBe(3);
+    expect(state.activeCharacterId).toBe(dosId);
+
+    harness.store.getState().deselectAllCharacters();
+    state = harness.store.getState();
+
+    expect(getSelectedCount(state.slots)).toBe(0);
+    expect(state.slots.every((slot) => slot === null)).toBe(true);
+    expect(Object.keys(state.characters)).toHaveLength(3);
+    expect(state.selectionNotice).toBeNull();
+  });
+
+  it('bulk selects the 24 most recent characters when more than 24 exist', async () => {
+    const harness = createHarness();
+    const files = Array.from({ length: 26 }, (_, index) =>
+      makeFile(`personaje-${String(index + 1).padStart(2, '0')}.jpg`),
+    );
+
+    await harness.store.getState().importFiles(files);
+
+    const characterIds = Object.keys(harness.store.getState().characters);
+    expect(characterIds).toHaveLength(26);
+
+    harness.store.getState().selectCharacter(characterIds[0]!);
+    harness.store.getState().selectAllCharacters();
+    let state = harness.store.getState();
+
+    expect(state.slots).toEqual(characterIds.slice(-24).reverse());
+    expect(getSelectedCount(state.slots)).toBe(24);
+    expect(state.slots).not.toContain(characterIds[0]);
+    expect(state.slots).not.toContain(characterIds[1]);
+    expect(state.activeCharacterId).toBe(characterIds[25]);
+
+    harness.store.getState().deselectAllCharacters();
+    state = harness.store.getState();
+
+    expect(state.slots.every((slot) => slot === null)).toBe(true);
+    expect(Object.keys(state.characters)).toHaveLength(26);
+  });
 });
 
 describe('session store replacement', () => {

@@ -18,7 +18,10 @@ import {
   SELECTION_LIMIT_MESSAGE,
   createMainSlots,
   deselectCharacterInSlots,
+  getSelectedCount,
   isCharacterSelected,
+  listCharactersNewestFirst,
+  selectAllCharactersInSlots,
   selectCharacterInSlots,
   type CharacterRecord,
   type ImageRecord,
@@ -99,6 +102,8 @@ export interface SessionState {
   importFiles: (files: readonly File[]) => Promise<void>;
   selectCharacter: (characterId: string) => void;
   deselectCharacter: (characterId: string) => void;
+  selectAllCharacters: () => void;
+  deselectAllCharacters: () => void;
   replaceCharacter: (characterId: string, file: File) => Promise<void>;
   removeCharacter: (characterId: string) => void;
   close: () => void;
@@ -364,6 +369,47 @@ export function createSessionStore(
 
         set({
           slots: deselectCharacterInSlots(current.slots, characterId),
+          selectionNotice: null,
+        });
+      },
+
+      selectAllCharacters() {
+        const current = get();
+        const newestFirst = listCharactersNewestFirst(current.characters);
+
+        if (newestFirst.length === 0) {
+          return;
+        }
+
+        const nextSlots = selectAllCharactersInSlots(
+          current.slots,
+          newestFirst.map((character) => character.id),
+        );
+        const activeCharacterId =
+          current.activeCharacterId &&
+          nextSlots.includes(current.activeCharacterId)
+            ? current.activeCharacterId
+            : (nextSlots.find((slot): slot is string => slot !== null) ?? null);
+
+        set({
+          slots: nextSlots,
+          activeCharacterId,
+          selectionNotice: null,
+        });
+      },
+
+      deselectAllCharacters() {
+        const current = get();
+
+        if (
+          getSelectedCount(current.slots) === 0 &&
+          current.selectionNotice === null
+        ) {
+          return;
+        }
+
+        set({
+          slots: createMainSlots(current.slots.length),
           selectionNotice: null,
         });
       },

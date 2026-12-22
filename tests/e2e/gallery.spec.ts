@@ -181,6 +181,74 @@ test('imports mixed batches and drops, then retains selection across views', asy
   expect(errors).toEqual([]);
 });
 
+test('shows the newest import first and selects or deselects all characters', async ({
+  page,
+}) => {
+  await page.goto('/guessboard/');
+  const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
+  const input = page.locator('input[type="file"][multiple]');
+
+  await input.setInputFiles([
+    { name: 'primera.png', mimeType: 'image/png', buffer: png },
+  ]);
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'primera' }),
+  ).toBeVisible();
+  await input.setInputFiles([
+    { name: 'segunda.png', mimeType: 'image/png', buffer: png },
+  ]);
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'segunda' }),
+  ).toBeVisible();
+
+  await expect(library(page).getByRole('heading', { level: 4 })).toHaveText([
+    'segunda',
+    'primera',
+  ]);
+
+  const selectAll = page.getByRole('button', {
+    name: 'Seleccionar todos',
+    exact: true,
+  });
+  const deselectAll = page.getByRole('button', {
+    name: 'Deseleccionar todos',
+    exact: true,
+  });
+
+  await expect(selectAll).toBeEnabled();
+  await expect(deselectAll).toBeDisabled();
+
+  await selectAll.click();
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '2');
+
+  const segundaCard = library(page)
+    .getByRole('listitem')
+    .filter({
+      has: page.getByRole('heading', { level: 4, name: 'segunda' }),
+    });
+  const primeraCard = library(page)
+    .getByRole('listitem')
+    .filter({
+      has: page.getByRole('heading', { level: 4, name: 'primera' }),
+    });
+
+  await expect(
+    segundaCard.getByText('Seleccionado · posición 1'),
+  ).toBeVisible();
+  await expect(
+    primeraCard.getByText('Seleccionado · posición 2'),
+  ).toBeVisible();
+  await expect(selectAll).toBeDisabled();
+  await expect(deselectAll).toBeEnabled();
+
+  await deselectAll.click();
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '0');
+  await expect(segundaCard.getByText('Sin seleccionar')).toBeVisible();
+  await expect(primeraCard.getByText('Sin seleccionar')).toBeVisible();
+  await expect(selectAll).toBeEnabled();
+  await expect(deselectAll).toBeDisabled();
+});
+
 test('imports more than 24 images and enforces the 24 selection limit', async ({
   page,
 }) => {
@@ -230,6 +298,19 @@ test('imports more than 24 images and enforces the 24 selection limit', async ({
     .click();
   await expect(card25.getByText('Seleccionado · posición 1')).toBeVisible();
   await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '24');
+
+  await expect(page.getByText(/Hay más de 24 imágenes/)).toBeVisible();
+  const bulkSelect = page.getByRole('button', {
+    name: 'Seleccionar últimos 24',
+  });
+  await expect(bulkSelect).toBeVisible();
+
+  await page.getByRole('button', { name: 'Deseleccionar todos' }).click();
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '0');
+
+  await bulkSelect.click();
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '24');
+  await expect(bulkSelect).toBeDisabled();
 });
 
 test('rolls back failed replacement, commits valid replacement and confirms selected removal', async ({

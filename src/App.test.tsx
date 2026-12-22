@@ -545,7 +545,93 @@ describe('Gallery imports', () => {
       within(cardFor('personaje-25')).getByText('Seleccionado · posición 1'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    expect(screen.getByText(/Hay más de 24 imágenes/)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deseleccionar todos' }),
+    );
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '0');
+    expect(
+      screen.getByRole('button', { name: 'Deseleccionar todos' }),
+    ).toBeDisabled();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Seleccionar últimos 24' }),
+    );
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '24');
+    expect(
+      screen.getByRole('button', { name: 'Seleccionar últimos 24' }),
+    ).toBeDisabled();
   }, 15_000);
+});
+
+describe('Gallery order and bulk selection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows the newest import first and selects or deselects all characters', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('primera.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'primera' });
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('segunda.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'segunda' });
+
+    expect(
+      screen
+        .getAllByRole('heading', { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['segunda', 'primera']);
+
+    const selectAll = screen.getByRole('button', {
+      name: 'Seleccionar todos',
+    });
+    const deselectAll = screen.getByRole('button', {
+      name: 'Deseleccionar todos',
+    });
+
+    expect(selectAll).toBeEnabled();
+    expect(deselectAll).toBeDisabled();
+
+    fireEvent.click(selectAll);
+
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '2');
+    expect(
+      within(cardFor('segunda')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
+    expect(
+      within(cardFor('primera')).getByText('Seleccionado · posición 2'),
+    ).toBeInTheDocument();
+    expect(selectAll).toBeDisabled();
+    expect(deselectAll).toBeEnabled();
+
+    fireEvent.click(deselectAll);
+
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '0');
+    expect(
+      within(cardFor('segunda')).getByText('Sin seleccionar'),
+    ).toBeInTheDocument();
+    expect(
+      within(cardFor('primera')).getByText('Sin seleccionar'),
+    ).toBeInTheDocument();
+    expect(selectAll).toBeEnabled();
+    expect(deselectAll).toBeDisabled();
+  });
 });
 
 describe('Gallery clipboard button', () => {
@@ -610,10 +696,10 @@ describe('Gallery clipboard button', () => {
         name: 'Pegar del portapapeles',
       });
 
-      await waitFor(() => expect(pasteButton).toBeDisabled());
       expect(
-        screen.getByText(/No hay una imagen en el portapapeles/),
+        await screen.findByText(/No hay una imagen en el portapapeles/),
       ).toBeInTheDocument();
+      expect(pasteButton).toBeDisabled();
 
       read.mockResolvedValue([
         {

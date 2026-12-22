@@ -55,6 +55,37 @@ export function createMainSlots(
   return Array.from({ length: count }, () => null);
 }
 
+export function listCharactersNewestFirst<T>(
+  characters: Record<string, T>,
+): T[] {
+  return Object.values(characters).reverse();
+}
+
+export function selectAllCharactersInSlots(
+  slots: readonly (string | null)[],
+  characterIdsNewestFirst: readonly string[],
+): (string | null)[] {
+  const targetIds = characterIdsNewestFirst.slice(0, slots.length);
+  const targetSet = new Set(targetIds);
+  const nextSlots = slots.map((slot) =>
+    slot !== null && targetSet.has(slot) ? slot : null,
+  );
+  const presentIds = new Set(
+    nextSlots.filter((slot): slot is string => slot !== null),
+  );
+  const missingIds = targetIds.filter((id) => !presentIds.has(id));
+  let missingIndex = 0;
+
+  for (let index = 0; index < nextSlots.length; index += 1) {
+    if (nextSlots[index] === null && missingIndex < missingIds.length) {
+      nextSlots[index] = missingIds[missingIndex]!;
+      missingIndex += 1;
+    }
+  }
+
+  return nextSlots;
+}
+
 export function findFirstEmptySlot(slots: readonly (string | null)[]): number {
   return slots.indexOf(null);
 }

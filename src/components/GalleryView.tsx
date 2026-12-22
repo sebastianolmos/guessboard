@@ -19,7 +19,11 @@ import {
   type ClipboardReadPermission,
 } from '../browser/clipboard';
 import { IMAGE_FORMAT_LABELS } from '../domain/imageFormat';
-import { MAIN_SLOT_COUNT, getSelectedCount } from '../domain/session';
+import {
+  MAIN_SLOT_COUNT,
+  getSelectedCount,
+  listCharactersNewestFirst,
+} from '../domain/session';
 import { useSessionStore } from '../session/sessionContext';
 import { ConfirmRemovalDialog } from './ConfirmRemovalDialog';
 
@@ -45,6 +49,12 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   const importFiles = useSessionStore((state) => state.importFiles);
   const selectCharacter = useSessionStore((state) => state.selectCharacter);
   const deselectCharacter = useSessionStore((state) => state.deselectCharacter);
+  const selectAllCharacters = useSessionStore(
+    (state) => state.selectAllCharacters,
+  );
+  const deselectAllCharacters = useSessionStore(
+    (state) => state.deselectAllCharacters,
+  );
   const replaceCharacter = useSessionStore((state) => state.replaceCharacter);
   const removeCharacter = useSessionStore((state) => state.removeCharacter);
 
@@ -66,9 +76,16 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   >(null);
   const replaceFocusRef = useRef<string | null>(null);
 
-  const characterList = Object.values(characters);
+  const characterList = listCharactersNewestFirst(characters);
   const selectedCount = getSelectedCount(slots);
   const remaining = MAIN_SLOT_COUNT - selectedCount;
+  const hasMoreThanSlots = characterList.length > MAIN_SLOT_COUNT;
+  const bulkTargetIds = characterList
+    .slice(0, MAIN_SLOT_COUNT)
+    .map((character) => character.id);
+  const allBulkTargetsSelected =
+    bulkTargetIds.length > 0 &&
+    bulkTargetIds.every((characterId) => slots.includes(characterId));
   const slotPositionByCharacter = new Map<string, number>();
 
   slots.forEach((characterId, index) => {
@@ -419,6 +436,32 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
                 remaining === 1 ? 'personaje más' : 'personajes más'
               }.`}
         </p>
+        <div className={styles.bulkActions}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            disabled={characterList.length === 0 || allBulkTargetsSelected}
+            onClick={selectAllCharacters}
+          >
+            {hasMoreThanSlots
+              ? `Seleccionar últimos ${MAIN_SLOT_COUNT}`
+              : 'Seleccionar todos'}
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            disabled={selectedCount === 0}
+            onClick={deselectAllCharacters}
+          >
+            Deseleccionar todos
+          </button>
+        </div>
+        {hasMoreThanSlots ? (
+          <p className={styles.progressHint}>
+            Hay más de {MAIN_SLOT_COUNT} imágenes: la selección rápida usa los{' '}
+            {MAIN_SLOT_COUNT} personajes añadidos más recientemente.
+          </p>
+        ) : null}
         {selectionNotice ? (
           <p className={styles.alert} role="alert">
             {selectionNotice}

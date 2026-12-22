@@ -6,6 +6,8 @@ import {
   findFirstEmptySlot,
   getSelectedCount,
   isCharacterSelected,
+  listCharactersNewestFirst,
+  selectAllCharactersInSlots,
   selectCharacterInSlots,
 } from './session';
 
@@ -96,5 +98,44 @@ describe('session slot rules', () => {
       ok: false,
       reason: 'limit',
     });
+  });
+
+  it('lists characters newest first without mutating the source order', () => {
+    const characters = {
+      'character-a': { id: 'character-a' },
+      'character-b': { id: 'character-b' },
+      'character-c': { id: 'character-c' },
+    };
+
+    expect(
+      listCharactersNewestFirst(characters).map((item) => item.id),
+    ).toEqual(['character-c', 'character-b', 'character-a']);
+    expect(Object.keys(characters)).toEqual([
+      'character-a',
+      'character-b',
+      'character-c',
+    ]);
+  });
+
+  it('bulk selects newest characters, preserves positions and caps at slot count', () => {
+    const slots: (string | null)[] = createMainSlots(4);
+    slots[0] = 'character-b';
+    slots[2] = 'character-older';
+
+    const result = selectAllCharactersInSlots(slots, [
+      'character-d',
+      'character-c',
+      'character-b',
+      'character-a',
+      'character-extra',
+    ]);
+
+    expect(result).toEqual([
+      'character-b',
+      'character-d',
+      'character-c',
+      'character-a',
+    ]);
+    expect(slots).toEqual(['character-b', null, 'character-older', null]);
   });
 });
