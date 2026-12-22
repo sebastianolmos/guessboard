@@ -149,6 +149,50 @@ function dispatchPaste(
   return event;
 }
 
+interface ClipboardReadItemStub {
+  types: string[];
+  getType: (type: string) => Promise<Blob>;
+}
+
+function installNavigatorClipboardStub(stub: {
+  clipboard?: { read: () => Promise<ClipboardReadItemStub[]> };
+  permissions?: {
+    query: (descriptor: { name: string }) => Promise<{ state: string }>;
+  };
+}): () => void {
+  const originalClipboard = Object.getOwnPropertyDescriptor(
+    navigator,
+    'clipboard',
+  );
+  const originalPermissions = Object.getOwnPropertyDescriptor(
+    navigator,
+    'permissions',
+  );
+
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: stub.clipboard,
+  });
+  Object.defineProperty(navigator, 'permissions', {
+    configurable: true,
+    value: stub.permissions,
+  });
+
+  return () => {
+    if (originalClipboard) {
+      Object.defineProperty(navigator, 'clipboard', originalClipboard);
+    } else {
+      delete (navigator as unknown as Record<string, unknown>).clipboard;
+    }
+
+    if (originalPermissions) {
+      Object.defineProperty(navigator, 'permissions', originalPermissions);
+    } else {
+      delete (navigator as unknown as Record<string, unknown>).permissions;
+    }
+  };
+}
+
 describe('App shell and navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -502,6 +546,145 @@ describe('Gallery imports', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   }, 15_000);
+});
+
+describe('Gallery clipboard button', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('enables the button only when a granted clipboard contains an image and imports it on click', async () => {
+    const harness = createAppHarness();
+    harness.decodeImage.mockResolvedValueOnce(
+      decodedImage({ format: 'png', width: 30, height: 20 }),
+    );
+    const getType = vi.fn(async () => new Blob(['png'], { type: 'image/png' }));
+    const read = vi.fn(async () => [
+      { types: ['text/html', 'image/png'], getType },
+    ]);
+    const restore = installNavigatorClipboardStub({
+      clipboard: { read },
+      permissions: { query: async () => ({ state: 'granted' }) },
+    });
+
+    try {
+      renderApp(harness);
+      const pasteButton = screen.getByRole('button', {
+        name: 'Pegar del portapapeles',
+      });
+
+      await waitFor(() => expect(pasteButton).toBeEnabled());
+      expect(
+        screen.getByText('Hay una imagen en el portapapeles lista para pegar.'),
+      ).toBeInTheDocument();
+
+      fireEvent.click(pasteButton);
+
+      expect(
+        await screen.findByRole('heading', {
+          level: 4,
+          name: 'Imagen pegada',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('30 × 20 px · PNG')).toBeInTheDocument();
+      expect(getType).toHaveBeenCalledWith('image/png');
+      expect(harness.decodeImage).toHaveBeenCalledTimes(1);
+    } finally {
+      restore();
+    }
+  });
+
+  it('disables the button for an empty granted clipboard and rechecks on focus', async () => {
+    const imageBlob = new Blob(['png'], { type: 'image/png' });
+    const read = vi
+      .fn<() => Promise<ClipboardReadItemStub[]>>()
+      .mockResolvedValue([{ types: ['text/plain'], getType: vi.fn() }]);
+    const restore = installNavigatorClipboardStub({
+      clipboard: { read },
+      permissions: { query: async () => ({ state: 'granted' }) },
+    });
+
+    try {
+      renderApp();
+      const pasteButton = screen.getByRole('button', {
+        name: 'Pegar del portapapeles',
+      });
+
+      await waitFor(() => expect(pasteButton).toBeDisabled());
+      expect(
+        screen.getByText(/No hay una imagen en el portapapeles/),
+      ).toBeInTheDocument();
+
+      read.mockResolvedValue([
+        {
+          types: ['image/png'],
+          getType: async () => imageBlob,
+        },
+      ]);
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      await waitFor(() => expect(pasteButton).toBeEnabled());
+      expect(
+        screen.getByText('Hay una imagen en el portapapeles lista para pegar.'),
+      ).toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
+  it('explains an empty clipboard or a denied read when permission is still prompt', async () => {
+    const read = vi.fn(async () => [] as ClipboardReadItemStub[]);
+    const restore = installNavigatorClipboardStub({
+      clipboard: { read },
+      permissions: { query: async () => ({ state: 'prompt' }) },
+    });
+
+    try {
+      renderApp();
+      const pasteButton = screen.getByRole('button', {
+        name: 'Pegar del portapapeles',
+      });
+
+      await waitFor(() => expect(pasteButton).toBeEnabled());
+      expect(read).not.toHaveBeenCalled();
+
+      fireEvent.click(pasteButton);
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'El portapapeles no contiene una imagen compatible.',
+      );
+      expect(read).toHaveBeenCalledTimes(1);
+
+      read.mockRejectedValueOnce(
+        new DOMException('Blocked.', 'NotAllowedError'),
+      );
+      fireEvent.click(pasteButton);
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /No se pudo leer el portapapeles\. Permite el acceso/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it('disables the button with instructions when the browser cannot read the clipboard', () => {
+    const restore = installNavigatorClipboardStub({});
+
+    try {
+      renderApp();
+      const pasteButton = screen.getByRole('button', {
+        name: 'Pegar del portapapeles',
+      });
+
+      expect(pasteButton).toBeDisabled();
+      expect(
+        screen.getByText(/no permite leer el portapapeles con un botón/),
+      ).toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
 });
 
 describe('Gallery replacement, navigation and removal', () => {

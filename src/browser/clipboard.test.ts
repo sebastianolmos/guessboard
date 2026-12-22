@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  clipboardContainsImage,
+  getClipboardReadPermission,
   getPastedImageFiles,
+  isClipboardPermissionError,
+  isClipboardReadSupported,
   isEditablePasteTarget,
+  readClipboardImageFiles,
   type ClipboardDataLike,
   type ClipboardFileItem,
+  type ClipboardReader,
+  type ClipboardReaderItem,
+  type PermissionsLike,
 } from './clipboard';
 
 function makeFile(
@@ -105,6 +113,138 @@ describe('getPastedImageFiles', () => {
 
     expect(getPastedImageFiles({ items: [invalidItem] })).toEqual([]);
     expect(invalidItem.getAsFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+function clipboardItem(
+  types: string[],
+  blobs: Record<string, Blob> = {},
+): ClipboardReaderItem {
+  return {
+    types,
+    getType: vi.fn(async (type: string) => {
+      const blob = blobs[type];
+
+      if (!blob) {
+        throw new Error(`Unexpected getType(${type}).`);
+      }
+
+      return blob;
+    }),
+  };
+}
+
+describe('clipboard read support and permissions', () => {
+  it('detects support from the reader shape', () => {
+    const reader: ClipboardReader = { read: async () => [] };
+
+    expect(isClipboardReadSupported(reader)).toBe(true);
+    expect(isClipboardReadSupported({} as ClipboardReader)).toBe(false);
+  });
+
+  it('reports clipboard-read permission states and falls back safely', async () => {
+    const permissions = (stateOrError: string | Error): PermissionsLike => ({
+      query: vi.fn(async () => {
+        if (stateOrError instanceof Error) {
+          throw stateOrError;
+        }
+
+        return { state: stateOrError };
+      }),
+    });
+
+    await expect(
+      getClipboardReadPermission(permissions('granted')),
+    ).resolves.toBe('granted');
+    await expect(
+      getClipboardReadPermission(permissions('prompt')),
+    ).resolves.toBe('prompt');
+    await expect(
+      getClipboardReadPermission(permissions('denied')),
+    ).resolves.toBe('denied');
+    await expect(
+      getClipboardReadPermission(permissions('unknown')),
+    ).resolves.toBe('unavailable');
+    await expect(
+      getClipboardReadPermission(permissions(new Error('Unsupported.'))),
+    ).resolves.toBe('unavailable');
+    await expect(
+      getClipboardReadPermission({} as PermissionsLike),
+    ).resolves.toBe('unavailable');
+  });
+});
+
+describe('clipboard image detection and reading', () => {
+  it('prefers supported raster image types and ignores text or HTML', async () => {
+    const png = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
+    const item = clipboardItem(['text/html', 'image/webp', 'image/png'], {
+      'image/webp': new Blob([new Uint8Array([9])], { type: 'image/webp' }),
+      'image/png': png,
+    });
+    const reader: ClipboardReader = { read: vi.fn(async () => [item]) };
+
+    await expect(clipboardContainsImage(reader)).resolves.toBe(true);
+
+    const files = await readClipboardImageFiles(reader);
+
+    expect(files).toHaveLength(1);
+    expect(files[0]?.name).toBe('Imagen pegada.png');
+    expect(files[0]?.type).toBe('image/png');
+    expect(await files[0]?.text()).toBe('\u0001\u0002\u0003');
+    expect(item.getType).toHaveBeenCalledWith('image/png');
+  });
+
+  it('returns no files for text-only or HTML-only clipboard contents', async () => {
+    const reader: ClipboardReader = {
+      read: vi.fn(async () => [
+        clipboardItem(['text/plain', 'text/html']),
+        clipboardItem(['text/uri-list']),
+      ]),
+    };
+
+    await expect(clipboardContainsImage(reader)).resolves.toBe(false);
+    await expect(readClipboardImageFiles(reader)).resolves.toEqual([]);
+  });
+
+  it('names multiple clipboard images distinctly and keeps the blob type', async () => {
+    const gif = new Blob([new Uint8Array([4, 5])], { type: 'image/gif' });
+    const svg = new Blob(['<svg></svg>'], { type: '' });
+    const reader: ClipboardReader = {
+      read: vi.fn(async () => [
+        clipboardItem(['image/gif'], { 'image/gif': gif }),
+        clipboardItem(['image/svg+xml'], { 'image/svg+xml': svg }),
+      ]),
+    };
+
+    const files = await readClipboardImageFiles(reader);
+
+    expect(files.map((file) => [file.name, file.type])).toEqual([
+      ['Imagen pegada 1.gif', 'image/gif'],
+      ['Imagen pegada 2.svg', 'image/svg+xml'],
+    ]);
+  });
+
+  it('throws when clipboard reading is unavailable and propagates read errors', async () => {
+    await expect(
+      readClipboardImageFiles({} as ClipboardReader),
+    ).rejects.toThrow('Clipboard read is not available.');
+    await expect(
+      clipboardContainsImage({
+        read: vi.fn(async () => {
+          throw new DOMException('Blocked.', 'NotAllowedError');
+        }),
+      }),
+    ).rejects.toThrow('Blocked.');
+  });
+
+  it('recognizes permission errors structurally', () => {
+    expect(
+      isClipboardPermissionError(new DOMException('x', 'NotAllowedError')),
+    ).toBe(true);
+    expect(isClipboardPermissionError({ name: 'SecurityError' })).toBe(true);
+    expect(isClipboardPermissionError(new Error('Other'))).toBe(false);
+    expect(isClipboardPermissionError(null)).toBe(false);
+    expect(isClipboardPermissionError('NotAllowedError')).toBe(false);
   });
 });
 

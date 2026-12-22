@@ -505,6 +505,73 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
   expect(errors).toEqual([]);
 });
 
+test('pastes from the clipboard button only when the clipboard contains an image', async ({
+  page,
+  context,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+    origin: 'http://127.0.0.1:4173',
+  });
+  await page.goto('/guessboard/');
+  const pasteButton = page.getByRole('button', {
+    name: 'Pegar del portapapeles',
+  });
+
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText('solo texto');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(pasteButton).toBeDisabled();
+  await expect(
+    page.getByText(/No hay una imagen en el portapapeles/),
+  ).toBeVisible();
+
+  const png = await createCanvasImage(page, 'image/png', 30, 20, 'solid-blue');
+  await page.evaluate(
+    async ({ bytes }) => {
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'image/png' });
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': blob }),
+      ]);
+      window.dispatchEvent(new Event('focus'));
+    },
+    { bytes: Array.from(png) },
+  );
+  await expect(pasteButton).toBeEnabled();
+  await expect(
+    page.getByText('Hay una imagen en el portapapeles lista para pegar.'),
+  ).toBeVisible();
+
+  await pasteButton.click();
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'Imagen pegada' }),
+  ).toBeVisible();
+  await expect(page.getByText('30 × 20 px · PNG')).toBeVisible();
+  await expect(
+    page.getByText('Importación terminada: 1 añadida.'),
+  ).toBeVisible();
+
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText('otra vez texto');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(pasteButton).toBeDisabled();
+  await expect(
+    page.getByText(/No hay una imagen en el portapapeles/),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('reports unsupported signatures and corrupt new formats individually', async ({
   page,
 }) => {

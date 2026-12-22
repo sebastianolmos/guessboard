@@ -9,6 +9,32 @@ export interface ClipboardDataLike {
   files?: ArrayLike<File> | null;
 }
 
+export interface ClipboardReaderItem {
+  types: readonly string[];
+  getType: (type: string) => Promise<Blob>;
+}
+
+export interface ClipboardReader {
+  read: () => Promise<readonly ClipboardReaderItem[]>;
+}
+
+export interface PermissionsLike {
+  query: (descriptor: { name: string }) => Promise<{ state: string }>;
+}
+
+export type ClipboardReadPermission =
+  'granted' | 'prompt' | 'denied' | 'unavailable';
+
+const CLIPBOARD_IMAGE_PRIORITY = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'image/bmp',
+  'image/x-ms-bmp',
+];
+
 const PASTED_EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -41,13 +67,24 @@ function isCandidateClipboardType(type: string): boolean {
   );
 }
 
+function extensionForPastedType(type: string): string {
+  return (
+    PASTED_EXTENSIONS[type] ??
+    (type
+      .split('/')[1]
+      ?.replace(/[^a-z0-9]/g, '')
+      .slice(0, 10) ||
+      'png')
+  );
+}
+
 function normalizePastedFile(file: File): File {
   if (file.name.trim() !== '') {
     return file;
   }
 
   const type = file.type.toLowerCase();
-  const extension = PASTED_EXTENSIONS[type] ?? 'png';
+  const extension = extensionForPastedType(type);
 
   return new File([file], `Imagen pegada.${extension}`, {
     type: file.type,
@@ -106,6 +143,136 @@ export function getPastedImageFiles(
   }
 
   return candidates;
+}
+
+function getNavigatorClipboard(): ClipboardReader | undefined {
+  if (typeof navigator === 'undefined') {
+    return undefined;
+  }
+
+  try {
+    return navigator.clipboard as unknown as ClipboardReader | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function isClipboardReadSupported(clipboard?: ClipboardReader): boolean {
+  const source = clipboard ?? getNavigatorClipboard();
+  return typeof source?.read === 'function';
+}
+
+export async function getClipboardReadPermission(
+  permissions?: PermissionsLike,
+): Promise<ClipboardReadPermission> {
+  let source = permissions;
+
+  if (!source && typeof navigator !== 'undefined') {
+    try {
+      source = navigator.permissions as unknown as PermissionsLike | undefined;
+    } catch {
+      source = undefined;
+    }
+  }
+
+  if (!source || typeof source.query !== 'function') {
+    return 'unavailable';
+  }
+
+  try {
+    const status = await source.query({ name: 'clipboard-read' });
+
+    if (
+      status.state === 'granted' ||
+      status.state === 'prompt' ||
+      status.state === 'denied'
+    ) {
+      return status.state;
+    }
+
+    return 'unavailable';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+function requireClipboardReader(clipboard?: ClipboardReader): ClipboardReader {
+  const source = clipboard ?? getNavigatorClipboard();
+
+  if (!source || typeof source.read !== 'function') {
+    throw new Error('Clipboard read is not available.');
+  }
+
+  return source;
+}
+
+function pickClipboardImageType(types: readonly string[]): string | null {
+  const lowerTypes = types.map((type) => type.toLowerCase());
+
+  for (const priority of CLIPBOARD_IMAGE_PRIORITY) {
+    const index = lowerTypes.indexOf(priority);
+
+    if (index >= 0) {
+      return types[index] ?? null;
+    }
+  }
+
+  return types.find((type) => type.toLowerCase().startsWith('image/')) ?? null;
+}
+
+export async function clipboardContainsImage(
+  clipboard?: ClipboardReader,
+): Promise<boolean> {
+  const source = requireClipboardReader(clipboard);
+  const items = await source.read();
+  return items.some((item) => pickClipboardImageType(item.types) !== null);
+}
+
+function createPastedClipboardFile(
+  blob: Blob,
+  type: string,
+  index: number,
+  total: number,
+): File {
+  const normalizedType = type.toLowerCase();
+  const extension = extensionForPastedType(normalizedType);
+  const baseName = total === 1 ? 'Imagen pegada' : `Imagen pegada ${index + 1}`;
+
+  return new File([blob], `${baseName}.${extension}`, {
+    type: blob.type || type,
+  });
+}
+
+export async function readClipboardImageFiles(
+  clipboard?: ClipboardReader,
+): Promise<File[]> {
+  const source = requireClipboardReader(clipboard);
+  const items = await source.read();
+  const images: Array<{ blob: Blob; type: string }> = [];
+
+  for (const item of items) {
+    const type = pickClipboardImageType(item.types);
+
+    if (!type) {
+      continue;
+    }
+
+    const blob = await item.getType(type);
+    images.push({ blob, type });
+  }
+
+  return images.map((image, index) =>
+    createPastedClipboardFile(image.blob, image.type, index, images.length),
+  );
+}
+
+export function isClipboardPermissionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('name' in error)) {
+    return false;
+  }
+
+  const name = (error as { name?: unknown }).name;
+  return name === 'NotAllowedError' || name === 'SecurityError';
 }
 
 export function isEditablePasteTarget(target: EventTarget | null): boolean {

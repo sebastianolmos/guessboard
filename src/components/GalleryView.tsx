@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -8,8 +9,14 @@ import {
 } from 'react';
 import styles from '../App.module.css';
 import {
+  clipboardContainsImage,
+  getClipboardReadPermission,
   getPastedImageFiles,
+  isClipboardPermissionError,
+  isClipboardReadSupported,
   isEditablePasteTarget,
+  readClipboardImageFiles,
+  type ClipboardReadPermission,
 } from '../browser/clipboard';
 import { IMAGE_FORMAT_LABELS } from '../domain/imageFormat';
 import { MAIN_SLOT_COUNT, getSelectedCount } from '../domain/session';
@@ -22,6 +29,8 @@ const ACCEPTED_IMAGE_TYPES =
 interface GalleryViewProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
 }
+
+type ClipboardAccessState = ClipboardReadPermission | 'checking';
 
 export function GalleryView({ headingRef }: GalleryViewProps) {
   const images = useSessionStore((state) => state.images);
@@ -40,6 +49,14 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   const removeCharacter = useSessionStore((state) => state.removeCharacter);
 
   const [isDragging, setIsDragging] = useState(false);
+  const [clipboardReadSupported] = useState(() => isClipboardReadSupported());
+  const [clipboardAccess, setClipboardAccess] = useState<ClipboardAccessState>(
+    () => (clipboardReadSupported ? 'checking' : 'unavailable'),
+  );
+  const [clipboardHasImage, setClipboardHasImage] = useState(false);
+  const [isReadingClipboard, setIsReadingClipboard] = useState(false);
+  const [clipboardNotice, setClipboardNotice] = useState<string | null>(null);
+  const clipboardCheckRef = useRef(0);
   const [pendingRemovalId, setPendingRemovalId] = useState<string | null>(null);
   const removalTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shouldRestoreFocusRef = useRef(false);
@@ -63,6 +80,13 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   const isImporting = importReport.some(
     (item) => item.status === 'queued' || item.status === 'processing',
   );
+  const canPasteFromClipboard =
+    clipboardReadSupported &&
+    clipboardAccess !== 'checking' &&
+    clipboardAccess !== 'denied' &&
+    !isImporting &&
+    !isReadingClipboard &&
+    (clipboardAccess !== 'granted' || clipboardHasImage);
   const processedCount = importReport.filter(
     (item) => item.status === 'imported' || item.status === 'failed',
   ).length;
@@ -86,6 +110,91 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   const removalCharacter = pendingRemovalId
     ? characters[pendingRemovalId]
     : undefined;
+
+  let clipboardHint: string;
+
+  if (!clipboardReadSupported) {
+    clipboardHint =
+      'Este navegador no permite leer el portapapeles con un botón. Copia una imagen y pégala con Ctrl+V.';
+  } else if (clipboardAccess === 'checking') {
+    clipboardHint = 'Comprobando el portapapeles…';
+  } else if (isReadingClipboard) {
+    clipboardHint = 'Leyendo el portapapeles…';
+  } else if (clipboardAccess === 'denied') {
+    clipboardHint =
+      'El navegador bloqueó la lectura del portapapeles. Permite el acceso en los ajustes del sitio o pega la imagen con Ctrl+V.';
+  } else if (clipboardAccess === 'granted' && !clipboardHasImage) {
+    clipboardHint =
+      'No hay una imagen en el portapapeles. Copia una imagen y vuelve a esta pestaña, o pégala con Ctrl+V.';
+  } else if (clipboardAccess === 'granted' && clipboardHasImage) {
+    clipboardHint = 'Hay una imagen en el portapapeles lista para pegar.';
+  } else {
+    clipboardHint =
+      'Si copiaste una imagen, puedes pegarla con el botón o con Ctrl+V.';
+  }
+
+  const refreshClipboardState = useCallback(async () => {
+    const checkId = clipboardCheckRef.current + 1;
+    clipboardCheckRef.current = checkId;
+    const permission = await getClipboardReadPermission();
+
+    if (clipboardCheckRef.current !== checkId) {
+      return;
+    }
+
+    setClipboardAccess(permission);
+
+    if (permission !== 'granted') {
+      setClipboardHasImage(false);
+      return;
+    }
+
+    try {
+      const hasImage = await clipboardContainsImage();
+
+      if (clipboardCheckRef.current !== checkId) {
+        return;
+      }
+
+      setClipboardHasImage(hasImage);
+    } catch {
+      if (clipboardCheckRef.current !== checkId) {
+        return;
+      }
+
+      setClipboardAccess('prompt');
+      setClipboardHasImage(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!clipboardReadSupported) {
+      return undefined;
+    }
+
+    const initialCheckTimer = window.setTimeout(() => {
+      void refreshClipboardState();
+    }, 0);
+
+    function handleFocus() {
+      void refreshClipboardState();
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') {
+        void refreshClipboardState();
+      }
+    }
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearTimeout(initialCheckTimer);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [clipboardReadSupported, refreshClipboardState]);
 
   useEffect(() => {
     if (pendingRemovalId === null && shouldRestoreFocusRef.current) {
@@ -147,6 +256,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
       }
 
       event.preventDefault();
+      setClipboardNotice(null);
       void importFiles(files);
     }
 
@@ -155,11 +265,44 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
     return () => window.removeEventListener('paste', handlePaste);
   }, [isImporting, importFiles]);
 
+  async function handleClipboardPaste() {
+    if (!canPasteFromClipboard) {
+      return;
+    }
+
+    setIsReadingClipboard(true);
+    setClipboardNotice(null);
+
+    try {
+      const files = await readClipboardImageFiles();
+
+      if (files.length === 0) {
+        setClipboardHasImage(false);
+        setClipboardNotice(
+          'El portapapeles no contiene una imagen compatible.',
+        );
+      } else {
+        setClipboardHasImage(true);
+        void importFiles(files);
+      }
+    } catch (error) {
+      setClipboardNotice(
+        isClipboardPermissionError(error)
+          ? 'No se pudo leer el portapapeles. Permite el acceso cuando el navegador lo solicite o pega la imagen con Ctrl+V.'
+          : 'No se pudo leer el portapapeles. Inténtalo de nuevo o pega la imagen con Ctrl+V.',
+      );
+    } finally {
+      setIsReadingClipboard(false);
+      void refreshClipboardState();
+    }
+  }
+
   function handleFileInput(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
 
     if (files.length > 0) {
+      setClipboardNotice(null);
       void importFiles(files);
     }
   }
@@ -175,6 +318,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
     const files = Array.from(event.dataTransfer.files);
 
     if (files.length > 0) {
+      setClipboardNotice(null);
       void importFiles(files);
     }
   }
@@ -318,26 +462,47 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
             seleccionar.
           </p>
         </div>
-        <label
-          className={`${styles.primaryButton} ${
-            isImporting ? styles.buttonDisabled : ''
-          }`}
-          aria-disabled={isImporting}
-        >
-          {isImporting ? 'Procesando imágenes…' : 'Elegir imágenes'}
-          <input
-            type="file"
-            className={styles.visuallyHidden}
-            accept={ACCEPTED_IMAGE_TYPES}
-            multiple
-            disabled={isImporting}
-            onChange={handleFileInput}
-          />
-        </label>
-        <p className={styles.dropHint}>
-          También puedes soltar aquí tus archivos o pegar una imagen copiada.
+        <div className={styles.dropzoneActions}>
+          <label
+            className={`${styles.primaryButton} ${
+              isImporting ? styles.buttonDisabled : ''
+            }`}
+            aria-disabled={isImporting}
+          >
+            {isImporting ? 'Procesando imágenes…' : 'Elegir imágenes'}
+            <input
+              type="file"
+              className={styles.visuallyHidden}
+              accept={ACCEPTED_IMAGE_TYPES}
+              multiple
+              disabled={isImporting}
+              onChange={handleFileInput}
+            />
+          </label>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            disabled={!canPasteFromClipboard}
+            aria-describedby="clipboard-paste-hint"
+            onClick={() => {
+              void handleClipboardPaste();
+            }}
+          >
+            {isReadingClipboard
+              ? 'Leyendo portapapeles…'
+              : 'Pegar del portapapeles'}
+          </button>
+        </div>
+        <p id="clipboard-paste-hint" className={styles.dropHint}>
+          {clipboardHint}
         </p>
       </div>
+
+      {clipboardNotice ? (
+        <p className={styles.alert} role="alert">
+          {clipboardNotice}
+        </p>
+      ) : null}
 
       <div className={styles.importStatus} aria-live="polite">
         <p className={styles.status} role="status" aria-atomic="true">
