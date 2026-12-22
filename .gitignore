@@ -155,3 +155,13 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# GuessBoard local materials and test output
+/private/
+/scans/
+/photos/
+/exports/
+*.guessboard
+!tests/fixtures/**/*.guessboard
+/playwright-report/
+/test-results/

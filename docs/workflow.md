@@ -1,4 +1,4 @@
-# Choosing a workflow
+# GuessBoard development workflow
 
 Minimize the total cost of a correctly verified increment. Count planning, repeated context, failed attempts, review and human time. Keep one objective per session and reuse decisions across related increments.
 
@@ -12,6 +12,10 @@ Minimize the total cost of a correctly verified increment. Count planning, repea
 A profile describes required capability. Select a model manually and confirm the active selection when switching roles. Use Standard for routing, Advanced for complex dependencies. Keep planning and building together when feasible. Review independence requires fresh context and can use the same model.
 
 ## Evidence and escalation
+
+Use [status](status.md) to locate the active [roadmap](planning/roadmap.md) section. Keep stable IDs. Add only dependencies needed for the current outcome. Update status at handoff with actual commands, results, open acceptance and the next task. Keep planned commands in [testing](development/testing.md).
+
+Use public fixtures for checks. Escalate changes to photo handling or physical compatibility under level 3 when sensitive data or significant compatibility risk is involved. Record reproducible print evidence before changing the [baseline](specifications/board-layout.md).
 
 - Start with a prompt or issue. For a handoff, include outcome, exclusions, settled decisions, relevant paths, remaining tasks, checks and blockers. Use a full specification only when several decisions or consumers need it.
 - Run quick checks while editing, targeted checks for changed behavior and regressions, and the full applicable suite for significant integration or CI. Use the project's actual commands. Preserve failure details locally and summarize outcomes. Keep skipped checks, environmental errors and failed assertions distinct.

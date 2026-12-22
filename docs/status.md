@@ -1,9 +1,7 @@
 # Current status
 
-No increment has been selected. Replace this note when starting the project.
+**Inception complete.** Documentation and repository workflow only. No app, dependencies, automated checks, CI or deployment. The developer validated the reference geometry externally. Application print acceptance is pending.
 
-- **Goal and current behavior** — name the user and the outcome.
-- **Active increment** — link one issue or roadmap entry with acceptance criteria.
-- **Relevant references** — point to the closest example, contracts and decisions.
-- **Verification** — record actual quick, targeted and full commands plus manual checks. None configured yet.
-- **Next step** — identify the first unresolved decision or task and its owner.
+**Active — [001 React foundation](planning/roadmap.md#001-react-foundation)** is ready for Builder, unstarted. First check the local toolchain and existing files. Deliver a Spanish shell that builds and loads under the repository subpath. Follow the linked brief for manual checks. No product decision blocks 001.
+
+**Later decisions** include device limits, crop behavior at edges, printable font and minimum size, and developer approval of both application exports. See [architecture](architecture/overview.md), [physical evidence](specifications/board-layout.md) and [planned checks](development/testing.md). Record actual commands and evidence here as they become available.
