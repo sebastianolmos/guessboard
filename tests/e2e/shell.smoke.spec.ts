@@ -1,4 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { PDFDocument } from 'pdf-lib';
+import { expect, test, type Page } from '@playwright/test';
+
+async function hasNoHorizontalOverflow(page: Page) {
+  return page.evaluate(
+    () =>
+      document.documentElement.scrollWidth <= window.innerWidth &&
+      document.body.scrollWidth <= window.innerWidth,
+  );
+}
 
 test('serves the Spanish GuessBoard shell beneath /guessboard/', async ({
   page,
@@ -29,6 +39,10 @@ test('serves the Spanish GuessBoard shell beneath /guessboard/', async ({
   await expect(
     page.getByText(/^Crea tus propias hojas de personajes/i),
   ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Descargar calibración PDF' }),
+  ).toBeVisible();
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
 
   const origin = new URL(page.url()).origin;
   expect(requests.length).toBeGreaterThan(0);
@@ -43,6 +57,45 @@ test('serves the Spanish GuessBoard shell beneath /guessboard/', async ({
   await page.reload();
   await expect(
     page.getByRole('heading', { level: 1, name: 'GuessBoard' }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
+});
+
+test('downloads a one-page A4 landscape calibration PDF', async ({ page }) => {
+  const errors: string[] = [];
+
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/guessboard/');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar calibración PDF' }).click();
+  const download = await downloadPromise;
+
+  expect(download.suggestedFilename()).toBe('guessboard-calibracion.pdf');
+  const path = await download.path();
+  expect(path).not.toBeNull();
+
+  const bytes = await readFile(path!);
+  const document = await PDFDocument.load(bytes);
+  expect(document.getPageCount()).toBe(1);
+
+  const pageSize = document.getPages()[0]!.getSize();
+  expect(pageSize.width).toBeCloseTo((297 * 72) / 25.4, 2);
+  expect(pageSize.height).toBeCloseTo((210 * 72) / 25.4, 2);
+
+  await expect(
+    page.getByText(/PDF descargado\. Imprímelo al 100 %/i),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

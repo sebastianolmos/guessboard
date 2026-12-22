@@ -16,10 +16,14 @@
 
 ## 002 Verification and CI
 
+**Done.** Local verification and GitHub Actions passed; see [status](../status.md).
+
 - **Needs 001.** Reuse its type check, build and shell. Add the three planned levels, ESLint, Prettier, Vitest, Testing Library, Playwright smoke and GitHub Actions. Exclude hosting and feature tests.
 - **Accept** the same commands locally and in CI with compact results and ignored details. Test success, deliberate failure, required skip and environment error. Inspect logs and CI output when available. Browser installation and runner access may limit evidence.
 
 ## 003 Geometry and calibration
+
+**Done.** Automated checks and developer print acceptance confirmed; see [status](../status.md).
 
 - **Needs 002.** Reuse shell and checks. Implement the [physical contract](../specifications/board-layout.md), pure template, side mapping, scene, PDF transform and standalone pdf-lib calibration download. Exclude user images and final export.
 - **Accept** a numbered, measurable one-page PDF from an empty session. Run geometry, permutation, page and reference checks. Developer prints, measures and inserts it. Track scaling issues separately from template defects. Independent UI work can continue while print evidence is pending.

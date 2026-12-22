@@ -4,7 +4,7 @@ A browser-based editor for creating custom character sheets with image cropping,
 
 GuessBoard aims to let families create and print their own sheets for Electronic Guess Who? Extra at home. It is an independent project with its own visual identity.
 
-**Status** — Increment 002 (Verification and CI) is complete: the minimal Spanish shell builds, runs and verifies locally beneath `/guessboard/`. A GitHub Actions workflow is defined but has not been run remotely yet. Editor features are not implemented. See [status](docs/status.md) for evidence and pending checks.
+**Status** — Increment 003 (Geometry and calibration) is implemented: the Spanish shell can generate and download a one-page A4 calibration PDF with the physical template, both numbered grids, selectors, reference lines and two 100 mm spans. Physical print acceptance by the developer is pending. Editor features are not implemented yet. See [status](docs/status.md) for evidence and pending checks.
 
 ## Prerequisites
 
@@ -26,12 +26,12 @@ Vite serves the application at `http://localhost:5173/guessboard/`.
 Run checks at the three planned levels:
 
 ```sh
-npm run verify:quick   # Prettier, ESLint, TypeScript and Vitest
+npm run verify:quick   # Prettier, ESLint, TypeScript and Vitest units
 npm run verify         # All available non-browser suites (currently the same checks as quick)
 npm run verify:full    # Targeted, production build and Playwright smoke on the built site
 ```
 
-The full check builds the application and runs the Chromium smoke against the preview at `http://127.0.0.1:4173/guessboard/`. Direct commands are also available: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run test:e2e`, `npm run build` and `npm run preview`.
+The unit suite covers grid geometry, side permutations, sheet scenes, PDF transforms, calibration scenes and drawing operations, and PDF structure. The full check builds the application and runs Chromium smoke tests against the preview at `http://127.0.0.1:4173/guessboard/`, including the 100% Spanish shell, subpath assets, responsive overflow checks and the calibration download. Direct commands are also available: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run test:e2e`, `npm run build` and `npm run preview`.
 
 Each verification check prints one compact row with status, duration and a detail path under the git-ignored `logs/verify/` directory, followed by totals. Statuses distinguish `pass`, `fail` (assertion or tool failure), `error` (environment problem) and `skip` (with a reason). Independent checks still run after a failure; a skipped or failed build marks the browser smoke as skipped. The command exits nonzero unless every required check ran and passed. To exercise the skip path deliberately, use semicolon-separated `check:reason` entries, for example `GUESSBOARD_SKIP="unit:reason" npm run verify:quick`.
 
@@ -45,9 +45,15 @@ npm run preview
 
 The preview serves the built site at `http://localhost:4173/guessboard/`. The production base path is `/guessboard/`. The CI workflow in `.github/workflows/ci.yml` uses `npm ci`, Node from `.nvmrc`, Playwright Chromium and `npm run verify:full`.
 
+## Calibration PDF
+
+Use **Descargar calibración PDF** in the Spanish shell to download `guessboard-calibracion.pdf` even before adding any characters. The single A4 landscape page contains the 271 × 192 mm sheet outline, the 3 × 8 main grid and 2 × 12 secret grid numbered row-major, selector markers, dashed reference lines, and horizontal and vertical 100 mm spans labeled `100 mm`.
+
+Print it landscape at 100% / actual size with fitting disabled. Measure both 100 mm spans and the outside sheet dimensions before cutting, then cut on the outline and check all windows and selectors. Record printer settings, actual measurements, discrepancies and the verdict without private content. The print procedure and pending acceptance are tracked in [status](docs/status.md).
+
 ## Planned experience
 
-Collect images, frame and name 24 characters, arrange them on a shared board and export blue and red A4 pages. A separate calibration page will help check printer scale. The interface is in Spanish.
+Collect images, frame and name 24 characters, arrange them on a shared board and export blue and red A4 pages. A separate calibration page helps check printer scale. The interface is in Spanish.
 
 Editing and export will happen locally in the browser without accounts or uploads. Work will initially last for the current session. Keep personal images, scans, project files and exports outside this public repository.
 
