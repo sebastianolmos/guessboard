@@ -1,8 +1,25 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { downloadPdf } from './browser/downloadPdf';
+import type { DecodedImage } from './browser/imageDecoder';
+import {
+  IMPORT_DECODE_MESSAGE,
+  IMPORT_UNSUPPORTED_MESSAGE,
+} from './domain/importRules';
+import { SELECTION_LIMIT_MESSAGE } from './domain/session';
 import { createCalibrationPdf } from './pdf/calibrationPdf';
+import {
+  createSessionStore,
+  type SessionDependencies,
+} from './session/sessionStore';
 
 vi.mock('./pdf/calibrationPdf', () => ({
   createCalibrationPdf: vi.fn(),
@@ -15,13 +32,101 @@ vi.mock('./browser/downloadPdf', () => ({
 const mockedCreateCalibrationPdf = vi.mocked(createCalibrationPdf);
 const mockedDownloadPdf = vi.mocked(downloadPdf);
 
-describe('App shell', () => {
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+
+  return { promise, resolve, reject };
+}
+
+function decodedImage(overrides: Partial<DecodedImage> = {}): DecodedImage {
+  return {
+    format: 'jpeg',
+    width: 1200,
+    height: 800,
+    thumbnail: new Blob(['thumbnail'], { type: 'image/jpeg' }),
+    ...overrides,
+  };
+}
+
+function makeFile(
+  name: string,
+  type = 'image/jpeg',
+  bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
+): File {
+  return new File([bytes], name, { type });
+}
+
+function createAppHarness() {
+  let nextId = 0;
+  let nextThumbnail = 0;
+  const revokedUrls: string[] = [];
+
+  const decodeImage = vi.fn<SessionDependencies['decodeImage']>(async () =>
+    decodedImage(),
+  );
+  const createThumbnailUrl = vi.fn<SessionDependencies['createThumbnailUrl']>(
+    () => `blob:thumbnail-${(nextThumbnail += 1)}`,
+  );
+  const revokeThumbnailUrl = vi.fn((url: string) => {
+    revokedUrls.push(url);
+  });
+  const store = createSessionStore({
+    decodeImage,
+    createThumbnailUrl,
+    revokeThumbnailUrl,
+    createId: (prefix: string) => {
+      nextId += 1;
+      return `${prefix}-${nextId}`;
+    },
+  });
+
+  return {
+    store,
+    decodeImage,
+    createThumbnailUrl,
+    revokeThumbnailUrl,
+    revokedUrls,
+  };
+}
+
+function renderApp(harness = createAppHarness()) {
+  render(<App store={harness.store} />);
+  return harness;
+}
+
+function getImportInput(): HTMLInputElement {
+  return screen.getByLabelText('Elegir imágenes') as HTMLInputElement;
+}
+
+function cardFor(name: string): HTMLElement {
+  const heading = screen.getByRole('heading', { level: 4, name });
+  const card = heading.closest('li');
+
+  if (!card) {
+    throw new Error(`No card found for ${name}.`);
+  }
+
+  return card;
+}
+
+describe('App shell and navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('renders the Spanish GuessBoard purpose inside a main region', () => {
-    render(<App />);
+  it('renders the Spanish shell with three accessible view destinations', async () => {
+    renderApp();
 
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(
@@ -30,13 +135,59 @@ describe('App shell', () => {
     expect(
       screen.getByText(/^Crea tus propias hojas de personajes/i),
     ).toBeInTheDocument();
+
+    const navigation = screen.getByRole('navigation', {
+      name: 'Vistas de GuessBoard',
+    });
+    expect(
+      within(navigation).getByRole('button', { name: 'Galería' }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      within(navigation).getByRole('button', { name: 'Editor' }),
+    ).toBeInTheDocument();
+    expect(
+      within(navigation).getByRole('button', { name: 'Lámina' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Descargar calibración PDF' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Editor' }));
+    const editorHeading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Editor',
+    });
+    await waitFor(() => expect(editorHeading).toHaveFocus());
+    expect(
+      within(navigation).getByRole('button', { name: 'Editor' }),
+    ).toHaveAttribute('aria-current', 'page');
+
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Lámina' }));
+    const sheetHeading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Lámina',
+    });
+    await waitFor(() => expect(sheetHeading).toHaveFocus());
+    expect(
+      screen.getByRole('button', { name: 'Descargar calibración PDF' }),
+    ).toBeVisible();
+
+    fireEvent.click(
+      within(navigation).getByRole('button', { name: 'Galería' }),
+    );
+    const galleryHeading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Galería',
+    });
+    await waitFor(() => expect(galleryHeading).toHaveFocus());
   });
 
-  it('downloads the calibration PDF from an empty session', async () => {
+  it('downloads the calibration PDF from the Lámina view', async () => {
     const pdf = new Uint8Array([37, 80, 68, 70]);
     mockedCreateCalibrationPdf.mockResolvedValue(pdf);
-    render(<App />);
+    renderApp();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
     fireEvent.click(
       screen.getByRole('button', { name: 'Descargar calibración PDF' }),
     );
@@ -50,5 +201,318 @@ describe('App shell', () => {
     expect(
       await screen.findByText(/PDF descargado\. Imprímelo al 100 %/i),
     ).toBeInTheDocument();
+  });
+});
+
+describe('Gallery imports', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows pending progress and adds a thumbnail after decoding', async () => {
+    const harness = createAppHarness();
+    const pending = createDeferred<DecodedImage>();
+    harness.decodeImage.mockImplementationOnce(() => pending.promise);
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('foto.jpg')] },
+    });
+
+    expect(harness.decodeImage).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText('Procesando imágenes: 0 de 1 terminadas.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: 'Progreso de importación' }),
+    ).toHaveAttribute('value', '0');
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '0');
+
+    await act(async () => {
+      pending.resolve(decodedImage({ width: 640, height: 480 }));
+      await pending.promise;
+    });
+
+    expect(
+      await screen.findByText('Importación terminada: 1 añadida.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'foto' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Miniatura de foto' }),
+    ).toHaveAttribute('src', 'blob:thumbnail-1');
+    expect(screen.getByText('640 × 480 px · JPEG')).toBeInTheDocument();
+    expect(
+      within(cardFor('foto')).getByText('Sin seleccionar'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Seleccionar a foto' }),
+    ).toBeInTheDocument();
+  });
+
+  it('accepts dropped files and reports individual failures', async () => {
+    const harness = createAppHarness();
+    harness.decodeImage.mockImplementation(async (blob) => {
+      const file = blob as File;
+
+      if (file.name === 'corrupta.png') {
+        throw new Error('Bad PNG.');
+      }
+
+      return decodedImage({ format: 'png', width: 320, height: 200 });
+    });
+    renderApp(harness);
+
+    const dropzone = screen.getByRole('group', {
+      name: 'Añadir imágenes',
+    });
+    fireEvent.dragOver(dropzone, {
+      dataTransfer: { dropEffect: 'copy' },
+    });
+    fireEvent.drop(dropzone, {
+      dataTransfer: {
+        files: [
+          makeFile('válida.png', 'image/png'),
+          makeFile('corrupta.png', 'image/png'),
+          makeFile('notas.txt', 'text/plain'),
+        ],
+      },
+    });
+
+    expect(
+      await screen.findByText('Importación terminada: 1 añadida, 2 con error.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'válida' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('corrupta.png').closest('li')).toHaveTextContent(
+      IMPORT_DECODE_MESSAGE,
+    );
+    expect(screen.getByText('notas.txt').closest('li')).toHaveTextContent(
+      IMPORT_UNSUPPORTED_MESSAGE,
+    );
+    expect(screen.getByText('320 × 200 px · PNG')).toBeInTheDocument();
+  });
+
+  it('keeps more than 24 imports and rejects the 25th selection in the UI', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+    const files = Array.from({ length: 26 }, (_, index) =>
+      makeFile(`personaje-${String(index + 1).padStart(2, '0')}.jpg`),
+    );
+
+    fireEvent.change(getImportInput(), { target: { files } });
+
+    expect(
+      await screen.findByText('Importación terminada: 26 añadidas.'),
+    ).toBeInTheDocument();
+
+    for (let index = 1; index <= 24; index += 1) {
+      const name = `personaje-${String(index).padStart(2, '0')}`;
+      fireEvent.click(
+        screen.getByRole('button', { name: `Seleccionar a ${name}` }),
+      );
+    }
+
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '24');
+    expect(
+      screen.getByText(/Has alcanzado el límite de 24/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Seleccionar a personaje-25' }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      SELECTION_LIMIT_MESSAGE,
+    );
+    expect(
+      within(cardFor('personaje-25')).getByText('Sin seleccionar'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '24');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deseleccionar a personaje-01' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Seleccionar a personaje-25' }),
+    );
+
+    expect(
+      within(cardFor('personaje-25')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('Gallery replacement, navigation and removal', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('rolls back a failed replacement, commits a valid one and retains state across views', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('original.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'original' });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Seleccionar a original' }),
+    );
+
+    const replaceInput = screen.getByLabelText('Reemplazar imagen de original');
+    harness.decodeImage.mockRejectedValueOnce(new Error('Bad replacement.'));
+    fireEvent.change(replaceInput, {
+      target: { files: [makeFile('rota.jpg')] },
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      IMPORT_DECODE_MESSAGE,
+    );
+    expect(screen.getByText('1200 × 800 px · JPEG')).toBeInTheDocument();
+    expect(
+      within(cardFor('original')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
+    expect(harness.revokedUrls).toHaveLength(0);
+
+    harness.decodeImage.mockResolvedValueOnce(
+      decodedImage({ format: 'png', width: 320, height: 200 }),
+    );
+    fireEvent.change(screen.getByLabelText('Reemplazar imagen de original'), {
+      target: { files: [makeFile('nueva.png', 'image/png')] },
+    });
+
+    expect(await screen.findByText('320 × 200 px · PNG')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      within(cardFor('original')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
+    expect(harness.revokedUrls).toEqual(['blob:thumbnail-1']);
+    expect(
+      screen.getByRole('img', { name: 'Miniatura de original' }),
+    ).toHaveAttribute('src', 'blob:thumbnail-2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+    expect(
+      await screen.findByText('1 de 24 personajes seleccionados'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Personaje activo:/)).toHaveTextContent('original');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    expect(
+      await screen.findByText('1 de 24 personajes seleccionados'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Descargar calibración PDF' }),
+    ).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
+    expect(
+      await screen.findByRole('heading', { level: 4, name: 'original' }),
+    ).toBeInTheDocument();
+    expect(
+      within(cardFor('original')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Miniatura de original' }),
+    ).toHaveAttribute('src', 'blob:thumbnail-2');
+    expect(harness.revokedUrls).toHaveLength(1);
+  });
+
+  it('removes unselected work immediately and confirms removal of selected work', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('uno.jpg'), makeFile('dos.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'uno' });
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a uno' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a dos' }));
+    expect(
+      screen.queryByRole('heading', { level: 4, name: 'dos' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(harness.revokedUrls).toEqual(['blob:thumbnail-2']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a uno' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(
+      within(dialog).getByRole('heading', { name: '¿Eliminar a uno?' }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'uno' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Deseleccionar a uno' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a uno' }));
+    const reopenedDialog = await screen.findByRole('alertdialog');
+    fireEvent.keyDown(reopenedDialog, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a uno' }));
+    const finalDialog = await screen.findByRole('alertdialog');
+    fireEvent.click(
+      within(finalDialog).getByRole('button', { name: 'Eliminar personaje' }),
+    );
+
+    expect(
+      screen.queryByRole('heading', { level: 4, name: 'uno' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Tu galería está vacía')).toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '0');
+    expect(harness.revokedUrls).toEqual([
+      'blob:thumbnail-2',
+      'blob:thumbnail-1',
+    ]);
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Galería' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('requests an unload warning only while session work exists', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    const emptyEvent = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(emptyEvent)).toBe(true);
+    expect(emptyEvent.defaultPrevented).toBe(false);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('foto.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'foto' });
+
+    const dirtyEvent = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(dirtyEvent)).toBe(false);
+    expect(dirtyEvent.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a foto' }));
+    await screen.findByText('Tu galería está vacía');
+
+    const cleanEvent = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(cleanEvent)).toBe(true);
   });
 });

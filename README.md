@@ -4,7 +4,7 @@ A browser-based editor for creating custom character sheets with image cropping,
 
 GuessBoard aims to let families create and print their own sheets for Electronic Guess Who? Extra at home. It is an independent project with its own visual identity.
 
-**Status** — Increment 003 (Geometry and calibration) is implemented: the Spanish shell can generate and download a one-page A4 calibration PDF with the physical template, both numbered grids, selectors, reference lines and two 100 mm spans. Physical print acceptance by the developer is pending. Editor features are not implemented yet. See [status](docs/status.md) for evidence and pending checks.
+**Status** — Increment 004 (Gallery and selection) is implemented: the Spanish shell has accessible Galería, Editor and Lámina destinations. Galería imports local JPEG and PNG batches or drops, shows oriented thumbnails and individual errors, keeps a library larger than 24 images and allows selecting up to 24 characters with transactional replacement and confirmed removal. Editor and Lámina are placeholders for later increments, and Lámina keeps the one-page A4 calibration download. Work stays in memory for the current session. See [status](docs/status.md) for evidence and pending checks.
 
 ## Prerequisites
 
@@ -31,7 +31,7 @@ npm run verify         # All available non-browser suites (currently the same ch
 npm run verify:full    # Targeted, production build and Playwright smoke on the built site
 ```
 
-The unit suite covers grid geometry, side permutations, sheet scenes, PDF transforms, calibration scenes and drawing operations, and PDF structure. The full check builds the application and runs Chromium smoke tests against the preview at `http://127.0.0.1:4173/guessboard/`, including the 100% Spanish shell, subpath assets, responsive overflow checks and the calibration download. Direct commands are also available: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run test:e2e`, `npm run build` and `npm run preview`.
+The unit suite covers grid geometry, side permutations, sheet scenes, PDF transforms, calibration scenes and drawing operations, PDF structure, session slot and import rules, store transactions and Gallery component flows. The full check builds the application and runs Chromium tests against the preview at `http://127.0.0.1:4173/guessboard/`, including the Spanish shell and three destinations, subpath assets, responsive overflow checks, the calibration download, local JPEG/PNG imports, the 24-selection limit, transactional replacement and confirmed removal. Direct commands are also available: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run test:e2e`, `npm run build` and `npm run preview`.
 
 Each verification check prints one compact row with status, duration and a detail path under the git-ignored `logs/verify/` directory, followed by totals. Statuses distinguish `pass`, `fail` (assertion or tool failure), `error` (environment problem) and `skip` (with a reason). Independent checks still run after a failure; a skipped or failed build marks the browser smoke as skipped. The command exits nonzero unless every required check ran and passed. To exercise the skip path deliberately, use semicolon-separated `check:reason` entries, for example `GUESSBOARD_SKIP="unit:reason" npm run verify:quick`.
 
@@ -45,11 +45,15 @@ npm run preview
 
 The preview serves the built site at `http://localhost:4173/guessboard/`. The production base path is `/guessboard/`. The CI workflow in `.github/workflows/ci.yml` uses `npm ci`, Node from `.nvmrc`, Playwright Chromium and `npm run verify:full`.
 
+## Gallery and selection
+
+Open **Galería** to add one or more local JPEG or PNG files with the file picker or by dropping them onto the import area. The library can hold more than 24 images; selecting a character fills the first free position, up to 24. The 25th selection is rejected with a clear message. Each image has a thumbnail, individual import errors, selection state, **Seleccionar** or **Deseleccionar**, **Reemplazar** and **Eliminar**. Replacing decodes the new image before keeping it and restores the previous image on failure. Removing a selected character asks for confirmation. Images and session state stay in memory in the browser; reloading or closing the page discards them after a warning. See [status](docs/status.md) for verification evidence and pending manual checks.
+
 ## Calibration PDF
 
-Use **Descargar calibración PDF** in the Spanish shell to download `guessboard-calibracion.pdf` even before adding any characters. The single A4 landscape page contains the 271 × 192 mm sheet outline, the 3 × 8 main grid and 2 × 12 secret grid numbered row-major, selector markers, dashed reference lines, and horizontal and vertical 100 mm spans labeled `100 mm`.
+Use **Descargar calibración PDF** in the **Lámina** view to download `guessboard-calibracion.pdf` even before adding any characters. The single A4 landscape page contains the 271 × 192 mm sheet outline, the 3 × 8 main grid and 2 × 12 secret grid numbered row-major, selector markers, dashed reference lines, and horizontal and vertical 100 mm spans labeled `100 mm`.
 
-Print it landscape at 100% / actual size with fitting disabled. Measure both 100 mm spans and the outside sheet dimensions before cutting, then cut on the outline and check all windows and selectors. Record printer settings, actual measurements, discrepancies and the verdict without private content. The print procedure and pending acceptance are tracked in [status](docs/status.md).
+Print it landscape at 100% / actual size with fitting disabled. Measure both 100 mm spans and the outside sheet dimensions before cutting, then cut on the outline and check all windows and selectors. Record printer settings, actual measurements, discrepancies and the verdict without private content. The print procedure and recorded evidence are tracked in [status](docs/status.md).
 
 ## Planned experience
 

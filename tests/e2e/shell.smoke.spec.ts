@@ -39,6 +39,25 @@ test('serves the Spanish GuessBoard shell beneath /guessboard/', async ({
   await expect(
     page.getByText(/^Crea tus propias hojas de personajes/i),
   ).toBeVisible();
+
+  const navigation = page.getByRole('navigation', {
+    name: 'Vistas de GuessBoard',
+  });
+  await expect(
+    navigation.getByRole('button', { name: 'Galería' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(
+    navigation.getByRole('button', { name: 'Editor' }),
+  ).toBeVisible();
+  await expect(
+    navigation.getByRole('button', { name: 'Lámina' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Galería' }),
+  ).toBeVisible();
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
+
+  await navigation.getByRole('button', { name: 'Lámina' }).click();
   await expect(
     page.getByRole('button', { name: 'Descargar calibración PDF' }),
   ).toBeVisible();
@@ -58,9 +77,17 @@ test('serves the Spanish GuessBoard shell beneath /guessboard/', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'GuessBoard' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Galería' }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 
   await page.setViewportSize({ width: 768, height: 1024 });
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Lámina' })
+    .click();
   expect(await hasNoHorizontalOverflow(page)).toBe(true);
 });
 
@@ -77,6 +104,7 @@ test('downloads a one-page A4 landscape calibration PDF', async ({ page }) => {
   });
 
   await page.goto('/guessboard/');
+  await page.getByRole('button', { name: 'Lámina' }).click();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Descargar calibración PDF' }).click();

@@ -1,0 +1,101 @@
+import type { ImageFormat } from './imageFormat';
+import { GUESSBOARD_TEMPLATE } from './template';
+
+export type ViewId = 'gallery' | 'editor' | 'sheet';
+
+export interface FocalPoint {
+  x: number;
+  y: number;
+}
+
+export interface CharacterRecord {
+  id: string;
+  imageId: string;
+  name: string;
+  focalPoint: FocalPoint;
+  zoom: number;
+  cropConfirmed: boolean;
+}
+
+export interface ImageRecord {
+  id: string;
+  fileName: string;
+  format: ImageFormat;
+  width: number;
+  height: number;
+  original: Blob;
+  thumbnailUrl: string;
+}
+
+export interface ImportReportItem {
+  id: string;
+  fileName: string;
+  status: 'queued' | 'processing' | 'imported' | 'failed';
+  error?: string;
+}
+
+export interface PendingReplacement {
+  requestId: string;
+  fileName: string;
+}
+
+export const MAIN_SLOT_COUNT =
+  GUESSBOARD_TEMPLATE.main.rows * GUESSBOARD_TEMPLATE.main.columns;
+
+export const SELECTION_LIMIT_MESSAGE =
+  'Ya hay 24 personajes seleccionados. Deselecciona uno antes de añadir otro.';
+
+export type SelectCharacterResult =
+  | { ok: true; slots: (string | null)[]; position: number }
+  | { ok: false; reason: 'already-selected' | 'limit' };
+
+export function createMainSlots(
+  count: number = MAIN_SLOT_COUNT,
+): (string | null)[] {
+  return Array.from({ length: count }, () => null);
+}
+
+export function findFirstEmptySlot(slots: readonly (string | null)[]): number {
+  return slots.indexOf(null);
+}
+
+export function isCharacterSelected(
+  slots: readonly (string | null)[],
+  characterId: string,
+): boolean {
+  return slots.includes(characterId);
+}
+
+export function getSelectedCount(slots: readonly (string | null)[]): number {
+  return slots.reduce<number>(
+    (count, characterId) => count + (characterId === null ? 0 : 1),
+    0,
+  );
+}
+
+export function selectCharacterInSlots(
+  slots: readonly (string | null)[],
+  characterId: string,
+): SelectCharacterResult {
+  if (slots.includes(characterId)) {
+    return { ok: false, reason: 'already-selected' };
+  }
+
+  const position = findFirstEmptySlot(slots);
+
+  if (position === -1) {
+    return { ok: false, reason: 'limit' };
+  }
+
+  const nextSlots = [...slots];
+  nextSlots[position] = characterId;
+
+  return { ok: true, slots: nextSlots, position };
+}
+
+export function deselectCharacterInSlots(
+  slots: readonly (string | null)[],
+  characterId: string,
+): (string | null)[] {
+  return slots.map((slot) => (slot === characterId ? null : slot));
+}
