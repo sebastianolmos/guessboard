@@ -958,6 +958,241 @@ describe('Gallery replacement, navigation and removal', () => {
   });
 });
 
+describe('Editor framing', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function importAndOpenEditor(
+    harness = createAppHarness(),
+    name = 'foto',
+  ) {
+    renderApp(harness);
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile(`${name}.jpg`)] },
+    });
+    await screen.findByRole('heading', { level: 4, name });
+    fireEvent.click(
+      screen.getByRole('button', { name: `Seleccionar a ${name}` }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    return harness;
+  }
+
+  it('shows two live previews, updates framing, confirms and resets it', async () => {
+    const harness = await importAndOpenEditor();
+    const characterId = Object.keys(harness.store.getState().characters)[0]!;
+    const original =
+      harness.store.getState().images[
+        harness.store.getState().characters[characterId]!.imageId
+      ]!.original;
+
+    const previewImage = screen.getByRole('img', {
+      name: 'Vista previa principal de foto',
+    });
+    expect(previewImage).toBeInTheDocument();
+    expect(previewImage).toHaveAttribute('src', 'blob:thumbnail-1');
+    expect(
+      screen.getByRole('img', { name: 'Vista previa secreta de foto' }),
+    ).toHaveAttribute('src', 'blob:thumbnail-1');
+    const cropperContainer = screen.getByTestId('container');
+    expect(cropperContainer).toBeInTheDocument();
+    expect(cropperContainer.querySelector('img')).toHaveAttribute(
+      'src',
+      'blob:thumbnail-1',
+    );
+    expect(screen.getByLabelText('Zoom')).toHaveValue('1');
+    expect(screen.getByText('1,0×')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Encuadre pendiente de confirmar.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Confirmar encuadre' }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Restablecer encuadre' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Alejar' })).toBeDisabled();
+    expect(
+      screen.getByText('Resolución suficiente para las dos vistas a 300 DPI.'),
+    ).toBeInTheDocument();
+
+    const mainPreview = screen.getByRole('img', {
+      name: 'Vista previa principal de foto',
+    });
+    const initialMainStyle = {
+      left: mainPreview.style.left,
+      top: mainPreview.style.top,
+      width: mainPreview.style.width,
+      height: mainPreview.style.height,
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Encuadre confirmado.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Confirmar encuadre' }),
+    ).toBeDisabled();
+    expect(
+      harness.store.getState().characters[characterId]?.cropConfirmed,
+    ).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Zoom'), {
+      target: { value: '2' },
+    });
+
+    expect(screen.getByLabelText('Zoom')).toHaveValue('2');
+    expect(screen.getByText('2,0×')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Encuadre pendiente de confirmar.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Confirmar encuadre' }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Restablecer encuadre' }),
+    ).toBeEnabled();
+    expect(harness.store.getState().characters[characterId]?.zoom).toBeCloseTo(
+      2,
+      12,
+    );
+    expect(
+      harness.store.getState().characters[characterId]?.cropConfirmed,
+    ).toBe(false);
+    expect(mainPreview.style.width).not.toBe(initialMainStyle.width);
+    expect(mainPreview.style.left).not.toBe(initialMainStyle.left);
+    expect(
+      harness.store.getState().images[
+        harness.store.getState().characters[characterId]!.imageId
+      ]!.original,
+    ).toBe(original);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Acercar' }));
+    expect(screen.getByText('2,1×')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Alejar' }));
+    expect(screen.getByText('2,0×')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Restablecer encuadre' }),
+    );
+
+    expect(screen.getByLabelText('Zoom')).toHaveValue('1');
+    expect(screen.getByText('1,0×')).toBeInTheDocument();
+    expect(mainPreview.style.left).toBe(initialMainStyle.left);
+    expect(mainPreview.style.top).toBe(initialMainStyle.top);
+    expect(mainPreview.style.width).toBe(initialMainStyle.width);
+    expect(mainPreview.style.height).toBe(initialMainStyle.height);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Encuadre pendiente de confirmar.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Restablecer encuadre' }),
+    ).toBeDisabled();
+  });
+
+  it('keeps framing and confirmation across navigation and view changes', async () => {
+    const harness = await importAndOpenEditor();
+    const characterId = Object.keys(harness.store.getState().characters)[0]!;
+
+    fireEvent.change(screen.getByLabelText('Zoom'), {
+      target: { value: '2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
+    const preview = screen.getByRole('img', {
+      name: 'Vista previa secreta de foto',
+    });
+    const savedStyle = {
+      left: preview.style.left,
+      top: preview.style.top,
+      width: preview.style.width,
+      height: preview.style.height,
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
+    await screen.findByRole('heading', { level: 2, name: 'Galería' });
+    expect(
+      screen.getByRole('img', { name: 'Miniatura de foto' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+
+    expect(screen.getByLabelText('Zoom')).toHaveValue('2');
+    expect(screen.getByText('2,0×')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Encuadre confirmado.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Confirmar encuadre' }),
+    ).toBeDisabled();
+    const restoredPreview = screen.getByRole('img', {
+      name: 'Vista previa secreta de foto',
+    });
+    expect(restoredPreview.style.left).toBe(savedStyle.left);
+    expect(restoredPreview.style.top).toBe(savedStyle.top);
+    expect(restoredPreview.style.width).toBe(savedStyle.width);
+    expect(restoredPreview.style.height).toBe(savedStyle.height);
+    expect(
+      harness.store.getState().characters[characterId]?.cropConfirmed,
+    ).toBe(true);
+  });
+
+  it('warns about low resolution per preview without blocking confirmation', async () => {
+    const harness = createAppHarness();
+    harness.decodeImage.mockResolvedValueOnce(
+      decodedImage({ width: 300, height: 200 }),
+    );
+    await importAndOpenEditor(harness, 'pequena');
+
+    expect(
+      screen.getByText(/Aviso de baja resolución \(puedes continuar\)/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Vista principal: la zona de recorte ofrece 219 × 200 px; se recomiendan 301 × 274 px a 300 DPI\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Vista secreta: la zona de recorte ofrece 204 × 200 px; se recomiendan 244 × 239 px a 300 DPI\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Confirmar encuadre' }),
+    ).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Encuadre confirmado.',
+    );
+  });
+
+  it('adds low resolution warnings when zooming a large image', async () => {
+    await importAndOpenEditor();
+
+    expect(
+      screen.getByText('Resolución suficiente para las dos vistas a 300 DPI.'),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Zoom'), {
+      target: { value: '4' },
+    });
+    expect(
+      screen.getByText(
+        /Vista principal: la zona de recorte ofrece 219 × 200 px; se recomiendan 301 × 274 px a 300 DPI\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Vista secreta: la zona de recorte ofrece 204 × 200 px; se recomiendan 244 × 239 px a 300 DPI\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Confirmar encuadre' }),
+    ).toBeEnabled();
+  });
+});
+
 describe('Gallery keyboard focus', () => {
   beforeEach(() => {
     vi.clearAllMocks();

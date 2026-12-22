@@ -9,6 +9,12 @@ import {
   revokeThumbnailUrl as defaultRevokeThumbnailUrl,
 } from '../browser/thumbnailUrls';
 import {
+  DEFAULT_FOCAL_POINT,
+  DEFAULT_ZOOM,
+  GUESSBOARD_CROP_TARGETS,
+  normalizeFraming,
+} from '../domain/crop';
+import {
   IMPORT_DECODE_MESSAGE,
   IMPORT_UNSUPPORTED_MESSAGE,
   getCharacterName,
@@ -24,6 +30,7 @@ import {
   selectAllCharactersInSlots,
   selectCharacterInSlots,
   type CharacterRecord,
+  type FocalPoint,
   type ImageRecord,
   type ImportReportItem,
   type PendingReplacement,
@@ -106,6 +113,13 @@ export interface SessionState {
   deselectAllCharacters: () => void;
   replaceCharacter: (characterId: string, file: File) => Promise<void>;
   removeCharacter: (characterId: string) => void;
+  setCharacterFraming: (
+    characterId: string,
+    focalPoint: FocalPoint,
+    zoom: number,
+  ) => void;
+  resetCharacterFraming: (characterId: string) => void;
+  confirmCharacterCrop: (characterId: string) => void;
   close: () => void;
 }
 
@@ -177,6 +191,52 @@ export function createSessionStore(
         (character) =>
           character.id !== exceptCharacterId && character.imageId === imageId,
       );
+    }
+
+    function updateCharacterFraming(
+      characterId: string,
+      focalPoint: FocalPoint,
+      zoom: number,
+    ): void {
+      const current = get();
+      const character = current.characters[characterId];
+
+      if (!character) {
+        return;
+      }
+
+      const image = current.images[character.imageId];
+
+      if (!image) {
+        return;
+      }
+
+      const next = normalizeFraming(
+        { width: image.width, height: image.height },
+        GUESSBOARD_CROP_TARGETS,
+        focalPoint,
+        zoom,
+      );
+      const changed =
+        Math.abs(next.focalPoint.x - character.focalPoint.x) > 1e-6 ||
+        Math.abs(next.focalPoint.y - character.focalPoint.y) > 1e-6 ||
+        Math.abs(next.zoom - character.zoom) > 1e-6;
+
+      if (!changed) {
+        return;
+      }
+
+      set({
+        characters: {
+          ...current.characters,
+          [characterId]: {
+            ...character,
+            focalPoint: next.focalPoint,
+            zoom: next.zoom,
+            cropConfirmed: false,
+          },
+        },
+      });
     }
 
     return {
@@ -571,6 +631,33 @@ export function createSessionStore(
         if (image) {
           dependencies.revokeThumbnailUrl(image.thumbnailUrl);
         }
+      },
+
+      setCharacterFraming(characterId, focalPoint, zoom) {
+        updateCharacterFraming(characterId, focalPoint, zoom);
+      },
+
+      resetCharacterFraming(characterId) {
+        updateCharacterFraming(characterId, DEFAULT_FOCAL_POINT, DEFAULT_ZOOM);
+      },
+
+      confirmCharacterCrop(characterId) {
+        const current = get();
+        const character = current.characters[characterId];
+
+        if (!character || character.cropConfirmed) {
+          return;
+        }
+
+        set({
+          characters: {
+            ...current.characters,
+            [characterId]: {
+              ...character,
+              cropConfirmed: true,
+            },
+          },
+        });
       },
 
       close() {

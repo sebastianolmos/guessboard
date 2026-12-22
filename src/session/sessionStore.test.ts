@@ -4,6 +4,11 @@ import {
   type DecodedImage,
 } from '../browser/imageDecoder';
 import {
+  GUESSBOARD_CROP_TARGETS,
+  MAX_ZOOM,
+  calculateFraming,
+} from '../domain/crop';
+import {
   IMPORT_DECODE_MESSAGE,
   IMPORT_EMPTY_MESSAGE,
   IMPORT_UNSUPPORTED_MESSAGE,
@@ -350,6 +355,112 @@ describe('session store selection', () => {
 
     expect(state.slots.every((slot) => slot === null)).toBe(true);
     expect(Object.keys(state.characters)).toHaveLength(26);
+  });
+});
+
+describe('session store framing', () => {
+  it('clamps framing, requires reconfirmation after changes and resets', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('retrato.jpg')]);
+    const [characterId] = Object.keys(harness.store.getState().characters);
+    const initial = harness.store.getState().characters[characterId!]!;
+
+    expect(initial.focalPoint).toEqual({ x: 0.5, y: 0.5 });
+    expect(initial.zoom).toBe(1);
+    expect(initial.cropConfirmed).toBe(false);
+
+    const requested = { x: 0.9, y: 0.2 };
+    const expected = calculateFraming(
+      { width: 1200, height: 800 },
+      GUESSBOARD_CROP_TARGETS,
+      { focalPoint: requested, zoom: 2 },
+    );
+
+    harness.store.getState().setCharacterFraming(characterId!, requested, 2);
+    let character = harness.store.getState().characters[characterId!]!;
+    expect(character.focalPoint.x).toBeCloseTo(expected.focalPoint.x, 12);
+    expect(character.focalPoint.y).toBeCloseTo(expected.focalPoint.y, 12);
+    expect(character.focalPoint.x).toBeLessThan(requested.x);
+    expect(character.focalPoint.y).toBeGreaterThan(requested.y);
+    expect(character.zoom).toBe(2);
+    expect(character.cropConfirmed).toBe(false);
+
+    harness.store.getState().confirmCharacterCrop(characterId!);
+    expect(
+      harness.store.getState().characters[characterId!]?.cropConfirmed,
+    ).toBe(true);
+
+    harness.store
+      .getState()
+      .setCharacterFraming(characterId!, character.focalPoint, character.zoom);
+    expect(
+      harness.store.getState().characters[characterId!]?.cropConfirmed,
+    ).toBe(true);
+
+    harness.store
+      .getState()
+      .setCharacterFraming(characterId!, character.focalPoint, 2.1);
+    character = harness.store.getState().characters[characterId!]!;
+    expect(character.zoom).toBe(2.1);
+    expect(character.cropConfirmed).toBe(false);
+
+    harness.store.getState().resetCharacterFraming(characterId!);
+    character = harness.store.getState().characters[characterId!]!;
+    expect(character.focalPoint).toEqual({ x: 0.5, y: 0.5 });
+    expect(character.zoom).toBe(1);
+    expect(character.cropConfirmed).toBe(false);
+
+    harness.store.getState().confirmCharacterCrop(characterId!);
+    harness.store.getState().resetCharacterFraming(characterId!);
+    expect(
+      harness.store.getState().characters[characterId!]?.cropConfirmed,
+    ).toBe(true);
+
+    harness.store.getState().confirmCharacterCrop(characterId!);
+    expect(
+      harness.store.getState().characters[characterId!]?.cropConfirmed,
+    ).toBe(true);
+  });
+
+  it('normalizes zoom bounds and invalid framing input and ignores unknown characters', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('foto.jpg')]);
+    const [characterId] = Object.keys(harness.store.getState().characters);
+
+    harness.store
+      .getState()
+      .setCharacterFraming(characterId!, { x: 0.3, y: 0.3 }, 99);
+    let character = harness.store.getState().characters[characterId!]!;
+    expect(character.zoom).toBe(MAX_ZOOM);
+    expect(character.focalPoint.x).toBeGreaterThanOrEqual(0);
+    expect(character.focalPoint.x).toBeLessThanOrEqual(1);
+    expect(character.focalPoint.y).toBeGreaterThanOrEqual(0);
+    expect(character.focalPoint.y).toBeLessThanOrEqual(1);
+
+    harness.store
+      .getState()
+      .setCharacterFraming(characterId!, { x: 0.4, y: 0.6 }, -2);
+    character = harness.store.getState().characters[characterId!]!;
+    expect(character.zoom).toBe(1);
+    expect(character.focalPoint.x).toBeCloseTo(0.4, 12);
+    expect(character.focalPoint.y).toBe(0.5);
+
+    harness.store
+      .getState()
+      .setCharacterFraming(
+        characterId!,
+        { x: Number.NaN, y: Number.NaN },
+        Number.NaN,
+      );
+    character = harness.store.getState().characters[characterId!]!;
+    expect(character.focalPoint).toEqual({ x: 0.5, y: 0.5 });
+    expect(character.zoom).toBe(1);
+
+    const snapshot = JSON.stringify(harness.store.getState().characters);
+    harness.store.getState().setCharacterFraming('missing', { x: 0, y: 0 }, 2);
+    harness.store.getState().resetCharacterFraming('missing');
+    harness.store.getState().confirmCharacterCrop('missing');
+    expect(JSON.stringify(harness.store.getState().characters)).toBe(snapshot);
   });
 });
 

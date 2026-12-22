@@ -1,0 +1,310 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+async function createCanvasImage(
+  page: Page,
+  width: number,
+  height: number,
+): Promise<Buffer> {
+  const dataUrl = await page.evaluate(
+    ({ width, height }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+
+      if (!context) {
+        throw new Error('Canvas 2D context unavailable.');
+      }
+
+      context.fillStyle = '#dc2626';
+      context.fillRect(0, 0, width / 2, height);
+      context.fillStyle = '#2563eb';
+      context.fillRect(width / 2, 0, width / 2, height);
+      return canvas.toDataURL('image/png');
+    },
+    { width, height },
+  );
+  const encoded = dataUrl.split(',')[1];
+
+  if (!encoded) {
+    throw new Error('Image data URL was empty.');
+  }
+
+  return Buffer.from(encoded, 'base64');
+}
+
+async function previewStyle(image: Locator) {
+  return image.evaluate((element) => {
+    const style = (element as HTMLImageElement).style;
+    return {
+      left: style.left,
+      top: style.top,
+      width: style.width,
+      height: style.height,
+    };
+  });
+}
+
+function percentValue(value: string): number {
+  return Number.parseFloat(value);
+}
+
+async function hasNoHorizontalOverflow(page: Page) {
+  return page.evaluate(
+    () =>
+      document.documentElement.scrollWidth <= window.innerWidth &&
+      document.body.scrollWidth <= window.innerWidth,
+  );
+}
+
+test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize and navigation', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/guessboard/');
+  const png = await createCanvasImage(page, 600, 400);
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([{ name: 'foto.png', mimeType: 'image/png', buffer: png }]);
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'foto' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Seleccionar a foto' }).click();
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Editor' })
+    .click();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Editor' }),
+  ).toBeFocused();
+
+  const cropArea = page.getByRole('group', { name: /Área de encuadre/ });
+  await expect(cropArea).toBeVisible();
+  const mainPreview = page.getByRole('img', {
+    name: 'Vista previa principal de foto',
+  });
+  const secretPreview = page.getByRole('img', {
+    name: 'Vista previa secreta de foto',
+  });
+  await expect(mainPreview).toBeVisible();
+  await expect(secretPreview).toBeVisible();
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll('img'))
+      .filter((image) => image.alt.startsWith('Vista previa'))
+      .every((image) => image.complete && image.naturalWidth > 0),
+  );
+
+  const slider = page.getByLabel('Zoom');
+  const confirmButton = page.getByRole('button', {
+    name: 'Confirmar encuadre',
+  });
+  const resetButton = page.getByRole('button', {
+    name: 'Restablecer encuadre',
+  });
+  const status = page.getByRole('status');
+
+  await expect(slider).toHaveValue('1');
+  await expect(page.getByText('1,0×', { exact: true })).toBeVisible();
+  await expect(status).toHaveText('Encuadre pendiente de confirmar.');
+  await expect(confirmButton).toBeEnabled();
+  await expect(resetButton).toBeDisabled();
+  await expect(
+    page.getByText('Resolución suficiente para las dos vistas a 300 DPI.'),
+  ).toBeVisible();
+
+  const initialMainStyle = await previewStyle(mainPreview);
+  const initialSecretStyle = await previewStyle(secretPreview);
+
+  await confirmButton.click();
+  await expect(status).toHaveText('Encuadre confirmado.');
+  await expect(confirmButton).toBeDisabled();
+
+  await slider.focus();
+  await page.keyboard.press('End');
+  await expect(page.getByText('4,0×', { exact: true })).toBeVisible();
+  await expect(status).toHaveText('Encuadre pendiente de confirmar.');
+  await expect(confirmButton).toBeEnabled();
+  await expect(resetButton).toBeEnabled();
+  await expect(page.getByText(/Aviso de baja resolución/)).toBeVisible();
+  await expect(
+    page.getByText(
+      /Vista principal: la zona de recorte ofrece 109 × 100 px; se recomiendan 301 × 274 px a 300 DPI\./,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /Vista secreta: la zona de recorte ofrece 102 × 100 px; se recomiendan 244 × 239 px a 300 DPI\./,
+    ),
+  ).toBeVisible();
+
+  await resetButton.click();
+  await expect(slider).toHaveValue('1');
+  await expect(page.getByText('1,0×', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Aviso de baja resolución/)).toHaveCount(0);
+  expect(await previewStyle(mainPreview)).toEqual(initialMainStyle);
+  expect(await previewStyle(secretPreview)).toEqual(initialSecretStyle);
+  await expect(resetButton).toBeDisabled();
+
+  await cropArea.focus();
+  for (let index = 0; index < 10; index += 1) {
+    await page.keyboard.press('ArrowLeft');
+  }
+  await expect
+    .poll(async () => {
+      const style = await previewStyle(mainPreview);
+      return percentValue(style.left) + percentValue(style.width);
+    })
+    .toBeCloseTo(100, 3);
+  const keyboardEdgeMain = await previewStyle(mainPreview);
+  const keyboardEdgeSecret = await previewStyle(secretPreview);
+
+  for (let index = 0; index < 4; index += 1) {
+    await page.keyboard.press('ArrowLeft');
+  }
+  expect(await previewStyle(mainPreview)).toEqual(keyboardEdgeMain);
+  expect(await previewStyle(secretPreview)).toEqual(keyboardEdgeSecret);
+  await expect(status).toHaveText('Encuadre pendiente de confirmar.');
+
+  await resetButton.click();
+  expect(await previewStyle(mainPreview)).toEqual(initialMainStyle);
+  const containerBox = await page.getByTestId('container').boundingBox();
+
+  if (!containerBox) {
+    throw new Error('Cropper container has no bounding box.');
+  }
+
+  const centerX = containerBox.x + containerBox.width / 2;
+  const centerY = containerBox.y + containerBox.height / 2;
+
+  await page.mouse.move(centerX, centerY);
+  await page.mouse.down();
+  await page.mouse.move(containerBox.x + containerBox.width - 2, centerY, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  await expect
+    .poll(async () => percentValue((await previewStyle(mainPreview)).left))
+    .toBeCloseTo(0, 3);
+  const leftEdgeMain = await previewStyle(mainPreview);
+
+  await page.mouse.move(centerX, centerY);
+  await page.mouse.down();
+  await page.mouse.move(containerBox.x + containerBox.width - 2, centerY, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  expect(await previewStyle(mainPreview)).toEqual(leftEdgeMain);
+
+  await page.mouse.move(centerX, centerY);
+  await page.mouse.down();
+  await page.mouse.move(containerBox.x + 2, centerY, { steps: 6 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const style = await previewStyle(mainPreview);
+      return percentValue(style.left) + percentValue(style.width);
+    })
+    .toBeCloseTo(100, 3);
+
+  await resetButton.click();
+  expect(await previewStyle(mainPreview)).toEqual(initialMainStyle);
+
+  await page.mouse.move(centerX, centerY);
+  await page.mouse.wheel(0, -120);
+  await expect
+    .poll(async () => Number.parseFloat(await slider.inputValue()))
+    .toBeGreaterThan(1);
+  await expect(status).toHaveText('Encuadre pendiente de confirmar.');
+  await resetButton.click();
+  await expect(slider).toHaveValue('1');
+
+  await slider.focus();
+  for (let index = 0; index < 10; index += 1) {
+    await page.keyboard.press('ArrowRight');
+  }
+  await expect(page.getByText('2,0×', { exact: true })).toBeVisible();
+  await confirmButton.click();
+  await expect(status).toHaveText('Encuadre confirmado.');
+  const savedMainStyle = await previewStyle(mainPreview);
+  const savedSecretStyle = await previewStyle(secretPreview);
+  const oldCropBox = await cropArea.boundingBox();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(async () => (await cropArea.boundingBox())?.width ?? 0)
+    .not.toBe(oldCropBox?.width ?? 0);
+  expect(await previewStyle(mainPreview)).toEqual(savedMainStyle);
+  expect(await previewStyle(secretPreview)).toEqual(savedSecretStyle);
+  await expect(page.getByText('2,0×', { exact: true })).toBeVisible();
+  await expect(status).toHaveText('Encuadre confirmado.');
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
+
+  const nav = page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
+  await nav.getByRole('button', { name: 'Galería' }).click();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Galería' }),
+  ).toBeVisible();
+  const thumbnail = page.getByRole('img', { name: 'Miniatura de foto' });
+  await expect(thumbnail).toBeVisible();
+  await expect(thumbnail).toHaveAttribute('src', /^blob:/);
+
+  await nav.getByRole('button', { name: 'Editor' }).click();
+  await expect(cropArea).toBeVisible();
+  await expect(page.getByText('2,0×', { exact: true })).toBeVisible();
+  await expect(status).toHaveText('Encuadre confirmado.');
+  await expect(confirmButton).toBeDisabled();
+  expect(await previewStyle(mainPreview)).toEqual(savedMainStyle);
+  expect(await previewStyle(secretPreview)).toEqual(savedSecretStyle);
+  expect(errors).toEqual([]);
+});
+
+test('warns about low resolution without blocking confirmation', async ({
+  page,
+}) => {
+  await page.goto('/guessboard/');
+  const png = await createCanvasImage(page, 60, 40);
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([
+      { name: 'pequena.png', mimeType: 'image/png', buffer: png },
+    ]);
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'pequena' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Seleccionar a pequena' }).click();
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Editor' })
+    .click();
+
+  await expect(
+    page.getByRole('group', { name: /Área de encuadre/ }),
+  ).toBeVisible();
+  await expect(page.getByText(/Aviso de baja resolución/)).toBeVisible();
+  await expect(
+    page.getByText(
+      /Vista principal: la zona de recorte ofrece 43 × 40 px; se recomiendan 301 × 274 px a 300 DPI\./,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /Vista secreta: la zona de recorte ofrece 40 × 40 px; se recomiendan 244 × 239 px a 300 DPI\./,
+    ),
+  ).toBeVisible();
+
+  const confirmButton = page.getByRole('button', {
+    name: 'Confirmar encuadre',
+  });
+  await expect(confirmButton).toBeEnabled();
+  await confirmButton.click();
+  await expect(page.getByRole('status')).toHaveText('Encuadre confirmado.');
+});

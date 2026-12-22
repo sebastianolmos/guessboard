@@ -44,6 +44,8 @@
 
 ## 006 Individual framing
 
+**Done.** Individual framing with two live previews, confirmation, reset and quality warnings is implemented and verified; manual touch and visual acceptance remain pending; see [status](../status.md).
+
 - **Needs 005.** Reuse sources, session and template ratios. Add react-easy-crop, pan, wheel, slider, keyboard controls, reset, two live previews, confirmation and quality warnings. Defer names and board rendering.
 - **Accept** reversible framing across resize and navigation with originals intact. Test source rectangles, clamping and DPI thresholds. Inspect touch and mouse framing near edges for restricted pan.
 
