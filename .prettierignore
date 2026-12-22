@@ -1,0 +1,10 @@
+dist
+node_modules
+package-lock.json
+logs
+playwright-report
+test-results
+.agents
+docs
+AGENTS.md
+LICENSE

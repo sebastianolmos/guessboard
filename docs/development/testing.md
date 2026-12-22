@@ -1,6 +1,6 @@
 # Verification strategy
 
-No application checks exist yet. During 001 record the actual install, type check, build and smoke procedure. From 002 introduce the following npm interface using Node scripts and GitHub Actions. Add suites with their features.
+The npm interface below is implemented from 002 through `scripts/verify.mjs`, Prettier, ESLint, Vitest with Testing Library, Playwright and GitHub Actions. Add suites with their features; the runner currently executes the same non-browser checks for quick and targeted because no separate component or integration suite exists yet.
 
 | Planned level | When | Coverage |
 | --- | --- | --- |
@@ -13,6 +13,8 @@ Use a locked npm install in CI, a documented Node version, fixed browser environ
 ## Reporting contract
 
 Print one compact row per check with status, duration and local detail path, then totals. Separate pass, assertion/tool failure, environment error and skipped with reason. Preserve failing output under ignored logs/ and keep browser reports local. Exclude user data. Run independent checks after a failure and mark blocked dependents skipped. Exit zero only if all required checks ran and passed. Use nonzero for failures or unavailable required checks. Document unavailable optional suites. Never infer human approval from CI.
+
+The runner writes all check output to `logs/verify/<check>.log` (git-ignored) and classifies command failures as `fail` unless recognized environment signals (for example a missing browser executable) produce `error`. Required checks can be deliberately skipped with semicolon-separated `GUESSBOARD_SKIP="check:reason"` entries; skips are reported with their reason and cause a nonzero exit. The browser check depends on `build` and is marked `skip` when the build does not pass.
 
 ## Acceptance matrix
 
