@@ -4,11 +4,37 @@ A browser-based editor for creating custom character sheets with image cropping,
 
 GuessBoard aims to let families create and print their own sheets for Electronic Guess Who? Extra at home. It is an independent project with its own visual identity.
 
-**Status** — Planning only. No runnable editor or automated application checks yet. The developer has tested the reference geometry on a physical board.
+**Status** — Increment 001 (React foundation) is implemented: a minimal Spanish shell builds and runs beneath `/guessboard/`. Editor features and automated test suites are not implemented yet. See [status](docs/status.md) for evidence and remaining checks.
+
+## Prerequisites
+
+- Node.js `>=22.12.0` (verified with Node `26.13.1`)
+- npm (verified with npm `12.2.2`)
+
+## Commands
+
+Install dependencies from the lockfile and use the local development server:
+
+```sh
+npm ci
+npm run dev
+```
+
+Vite serves the application at `http://localhost:5173/guessboard/`.
+
+Type-check, build and preview the production output:
+
+```sh
+npm run typecheck
+npm run build
+npm run preview
+```
+
+The preview serves the built site at `http://localhost:4173/guessboard/`. The production base path is `/guessboard/`.
 
 ## Planned experience
 
-Collect images, frame and name 24 characters, arrange them on a shared board and export blue and red A4 pages. A separate calibration page will help check printer scale. The first interface will be in Spanish.
+Collect images, frame and name 24 characters, arrange them on a shared board and export blue and red A4 pages. A separate calibration page will help check printer scale. The interface is in Spanish.
 
 Editing and export will happen locally in the browser without accounts or uploads. Work will initially last for the current session. Keep personal images, scans, project files and exports outside this public repository.
 
