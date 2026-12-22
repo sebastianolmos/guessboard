@@ -37,6 +37,8 @@
 
 ## 005 Clipboard and formats
 
+**Done.** Clipboard paste and the supported raster formats are implemented and verified; see [status](../status.md).
+
 - **Needs 004.** Feed pasted bytes and remaining initial raster formats through the [shared pipeline](../architecture/overview.md#image-pipeline). Exclude URL fetch and extra codecs.
 - **Accept** supported decodes with consistent orientation, static frames and transparency. Test corrupt data, unsupported formats, text, HTML and URL rejection without requests. Try real browser copies and normal text paste. Clipboard payloads vary by browser.
 

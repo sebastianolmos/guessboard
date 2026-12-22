@@ -7,14 +7,24 @@ export interface DecodedImage {
   thumbnail: Blob;
 }
 
+export class UnsupportedImageFormatError extends Error {
+  constructor() {
+    super('Unsupported image signature.');
+    this.name = 'UnsupportedImageFormatError';
+  }
+}
+
 export const THUMBNAIL_MAX_SIZE = 320;
+const HEADER_BYTES = 128;
 
 export async function decodeImageFile(blob: Blob): Promise<DecodedImage> {
-  const header = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+  const header = new Uint8Array(
+    await blob.slice(0, HEADER_BYTES).arrayBuffer(),
+  );
   const format = detectImageFormat(header);
 
   if (!format) {
-    throw new Error('Unsupported image signature.');
+    throw new UnsupportedImageFormatError();
   }
 
   const bitmap = await createImageBitmap(blob, {

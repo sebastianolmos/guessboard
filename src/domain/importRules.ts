@@ -1,11 +1,27 @@
 export const IMPORT_UNSUPPORTED_MESSAGE =
-  'Formato no compatible. Usa una imagen JPEG o PNG.';
+  'Formato no compatible. Usa una imagen JPEG, PNG, WebP, AVIF, GIF o BMP.';
 export const IMPORT_EMPTY_MESSAGE = 'El archivo está vacío.';
 export const IMPORT_DECODE_MESSAGE =
-  'No se pudo leer la imagen. Comprueba que sea un JPEG o PNG válido.';
+  'No se pudo leer la imagen. Comprueba que sea un archivo de imagen válido.';
 
-const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png'];
-const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png'];
+const ALLOWED_EXTENSIONS = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.avif',
+  '.gif',
+  '.bmp',
+];
+const ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'image/bmp',
+  'image/x-ms-bmp',
+];
 const GENERIC_MIME_TYPES = ['', 'application/octet-stream'];
 
 export interface ImportCandidateMetadata {

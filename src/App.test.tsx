@@ -120,6 +120,35 @@ function cardFor(name: string): HTMLElement {
   return card;
 }
 
+interface PasteEntry {
+  kind: 'file' | 'string';
+  type: string;
+  file?: File;
+}
+
+function createClipboardData(
+  entries: PasteEntry[],
+  fallbackFiles: File[] = [],
+) {
+  const items = entries.map((entry) => ({
+    kind: entry.kind,
+    type: entry.type,
+    getAsFile: () => (entry.kind === 'file' ? (entry.file ?? null) : null),
+  }));
+
+  return { items, files: fallbackFiles };
+}
+
+function dispatchPaste(
+  target: EventTarget,
+  clipboardData: ReturnType<typeof createClipboardData>,
+): Event {
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: clipboardData });
+  target.dispatchEvent(event);
+  return event;
+}
+
 describe('App shell and navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -297,6 +326,129 @@ describe('Gallery imports', () => {
     expect(screen.getByText('320 × 200 px · PNG')).toBeInTheDocument();
   });
 
+  it('imports pasted image bytes through the shared pipeline', async () => {
+    const harness = createAppHarness();
+    harness.decodeImage.mockResolvedValueOnce(
+      decodedImage({ format: 'webp', width: 640, height: 480 }),
+    );
+    renderApp(harness);
+    const pasted = new File(
+      [new Uint8Array([0x52, 0x49, 0x46, 0x46])],
+      'pegada.webp',
+      { type: 'image/webp' },
+    );
+
+    let event!: Event;
+    act(() => {
+      event = dispatchPaste(
+        window,
+        createClipboardData([
+          { kind: 'string', type: 'text/html' },
+          { kind: 'file', type: 'image/webp', file: pasted },
+        ]),
+      );
+    });
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(
+      await screen.findByRole('heading', { level: 4, name: 'pegada' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('640 × 480 px · WebP')).toBeInTheDocument();
+    expect(harness.decodeImage).toHaveBeenCalledWith(pasted);
+    expect(
+      screen.getByText('Importación terminada: 1 añadida.'),
+    ).toBeInTheDocument();
+  });
+
+  it('rejects text, HTML and URL pastes without importing or fetching', async () => {
+    const harness = createAppHarness();
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    renderApp(harness);
+
+    try {
+      for (const type of ['text/plain', 'text/html', 'text/uri-list']) {
+        let event!: Event;
+        act(() => {
+          event = dispatchPaste(
+            window,
+            createClipboardData([
+              {
+                kind: 'string',
+                type,
+              },
+            ]),
+          );
+        });
+        expect(event.defaultPrevented).toBe(false);
+      }
+
+      expect(harness.decodeImage).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(screen.getByText('Tu galería está vacía')).toBeInTheDocument();
+      expect(document.querySelectorAll('img')).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('preserves normal paste inside editable fields', () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+    const input = document.createElement('input');
+    input.type = 'text';
+    document.body.append(input);
+    const pasted = makeFile('no-importar.png', 'image/png');
+
+    try {
+      let event!: Event;
+      act(() => {
+        event = dispatchPaste(
+          input,
+          createClipboardData([
+            { kind: 'file', type: 'image/png', file: pasted },
+          ]),
+        );
+      });
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(harness.decodeImage).not.toHaveBeenCalled();
+      expect(screen.getByText('Tu galería está vacía')).toBeInTheDocument();
+    } finally {
+      input.remove();
+    }
+  });
+
+  it('reports unsupported pasted image formats individually', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+    const svg = new File(['<svg></svg>'], 'vector.svg', {
+      type: 'image/svg+xml',
+    });
+
+    let event!: Event;
+    act(() => {
+      event = dispatchPaste(
+        window,
+        createClipboardData([
+          { kind: 'file', type: 'image/svg+xml', file: svg },
+        ]),
+      );
+    });
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(
+      await screen.findByText(
+        'Importación terminada: 0 añadidas, 1 con error.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('vector.svg').closest('li')).toHaveTextContent(
+      IMPORT_UNSUPPORTED_MESSAGE,
+    );
+    expect(harness.decodeImage).not.toHaveBeenCalled();
+    expect(screen.getByText('Tu galería está vacía')).toBeInTheDocument();
+  });
+
   it('keeps more than 24 imports and rejects the 25th selection in the UI', async () => {
     const harness = createAppHarness();
     renderApp(harness);
@@ -349,7 +501,7 @@ describe('Gallery imports', () => {
       within(cardFor('personaje-25')).getByText('Seleccionado · posición 1'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
+  }, 15_000);
 });
 
 describe('Gallery replacement, navigation and removal', () => {

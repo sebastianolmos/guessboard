@@ -7,11 +7,17 @@ import {
   type RefObject,
 } from 'react';
 import styles from '../App.module.css';
+import {
+  getPastedImageFiles,
+  isEditablePasteTarget,
+} from '../browser/clipboard';
+import { IMAGE_FORMAT_LABELS } from '../domain/imageFormat';
 import { MAIN_SLOT_COUNT, getSelectedCount } from '../domain/session';
 import { useSessionStore } from '../session/sessionContext';
 import { ConfirmRemovalDialog } from './ConfirmRemovalDialog';
 
-const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,.jpg,.jpeg,.png';
+const ACCEPTED_IMAGE_TYPES =
+  'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.avif,.gif,.bmp';
 
 interface GalleryViewProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -128,6 +134,27 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
     }
   }, [pendingReplacements, headingRef]);
 
+  useEffect(() => {
+    function handlePaste(event: ClipboardEvent) {
+      if (isImporting || isEditablePasteTarget(event.target)) {
+        return;
+      }
+
+      const files = getPastedImageFiles(event.clipboardData);
+
+      if (files.length === 0) {
+        return;
+      }
+
+      event.preventDefault();
+      void importFiles(files);
+    }
+
+    window.addEventListener('paste', handlePaste);
+
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [isImporting, importFiles]);
+
   function handleFileInput(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
@@ -212,10 +239,10 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
             Galería
           </h2>
           <p className={styles.panelText}>
-            Añade imágenes JPEG o PNG, elige hasta 24 personajes y gestiona tu
-            biblioteca. Todo se procesa en este dispositivo y tu sesión solo
-            vive en esta pestaña: si la recargas o cierras, se pierde el
-            trabajo.
+            Añade imágenes JPEG, PNG, WebP, AVIF, GIF o BMP, elige hasta 24
+            personajes y gestiona tu biblioteca. Todo se procesa en este
+            dispositivo y tu sesión solo vive en esta pestaña: si la recargas o
+            cierras, se pierde el trabajo.
           </p>
         </div>
       </div>
@@ -285,9 +312,10 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
             Añadir imágenes
           </h3>
           <p className={styles.sectionText}>
-            Selecciona una o varias imágenes JPEG o PNG, o arrástralas a esta
-            zona. Las imágenes que superen las 24 seleccionadas se quedarán en
-            tu biblioteca sin seleccionar.
+            Selecciona una o varias imágenes JPEG, PNG, WebP, AVIF, GIF o BMP,
+            arrástralas a esta zona o pégalas con Ctrl+V. Las imágenes que
+            superen las 24 seleccionadas se quedarán en tu biblioteca sin
+            seleccionar.
           </p>
         </div>
         <label
@@ -307,7 +335,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
           />
         </label>
         <p className={styles.dropHint}>
-          También puedes soltar aquí tus archivos.
+          También puedes soltar aquí tus archivos o pegar una imagen copiada.
         </p>
       </div>
 
@@ -396,7 +424,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
                     </h4>
                     <p className={styles.cardMeta}>
                       {image.width} × {image.height} px ·{' '}
-                      {image.format === 'jpeg' ? 'JPEG' : 'PNG'}
+                      {IMAGE_FORMAT_LABELS[image.format]}
                     </p>
                     <p
                       className={

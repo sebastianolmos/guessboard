@@ -1,11 +1,16 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { decodeImageFile, type DecodedImage } from '../browser/imageDecoder';
+import {
+  UnsupportedImageFormatError,
+  decodeImageFile,
+  type DecodedImage,
+} from '../browser/imageDecoder';
 import {
   createThumbnailUrl as defaultCreateThumbnailUrl,
   revokeThumbnailUrl as defaultRevokeThumbnailUrl,
 } from '../browser/thumbnailUrls';
 import {
   IMPORT_DECODE_MESSAGE,
+  IMPORT_UNSUPPORTED_MESSAGE,
   getCharacterName,
   validateImportCandidate,
 } from '../domain/importRules';
@@ -250,10 +255,13 @@ export function createSessionStore(
             decoded = await decodePool.run(() =>
               dependencies.decodeImage(file),
             );
-          } catch {
+          } catch (error) {
             updateReportItem(item.id, {
               status: 'failed',
-              error: IMPORT_DECODE_MESSAGE,
+              error:
+                error instanceof UnsupportedImageFormatError
+                  ? IMPORT_UNSUPPORTED_MESSAGE
+                  : IMPORT_DECODE_MESSAGE,
             });
             return;
           }
@@ -407,7 +415,13 @@ export function createSessionStore(
             return;
           }
 
-          failReplacement(characterId, requestId, IMPORT_DECODE_MESSAGE);
+          failReplacement(
+            characterId,
+            requestId,
+            error instanceof UnsupportedImageFormatError
+              ? IMPORT_UNSUPPORTED_MESSAGE
+              : IMPORT_DECODE_MESSAGE,
+          );
           return;
         }
 

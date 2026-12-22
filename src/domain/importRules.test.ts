@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectImageFormat } from './imageFormat';
+import { IMAGE_FORMAT_LABELS, detectImageFormat } from './imageFormat';
 import {
   IMPORT_EMPTY_MESSAGE,
   IMPORT_UNSUPPORTED_MESSAGE,
@@ -7,8 +7,28 @@ import {
   validateImportCandidate,
 } from './importRules';
 
+function asciiBytes(text: string): Uint8Array {
+  return Uint8Array.from(text, (character) => character.charCodeAt(0));
+}
+
+function ftypBytes(majorBrand: string, compatibleBrands: string[]): Uint8Array {
+  const size = 16 + compatibleBrands.length * 4;
+  const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, size, false);
+  bytes.set(asciiBytes('ftyp'), 4);
+  bytes.set(asciiBytes(majorBrand), 8);
+  view.setUint32(12, 0, false);
+
+  compatibleBrands.forEach((brand, index) => {
+    bytes.set(asciiBytes(brand), 16 + index * 4);
+  });
+
+  return bytes;
+}
+
 describe('detectImageFormat', () => {
-  it('detects JPEG and PNG signatures', () => {
+  it('detects JPEG, PNG, GIF, WebP, AVIF and BMP signatures', () => {
     expect(detectImageFormat(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(
       'jpeg',
     );
@@ -17,50 +37,76 @@ describe('detectImageFormat', () => {
         new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
       ),
     ).toBe('png');
+    expect(detectImageFormat(asciiBytes('GIF89a'))).toBe('gif');
+    expect(detectImageFormat(asciiBytes('GIF87a'))).toBe('gif');
+    expect(
+      detectImageFormat(asciiBytes('RIFF\u0000\u0000\u0000\u0000WEBPVP8 ')),
+    ).toBe('webp');
+    expect(detectImageFormat(ftypBytes('avif', ['mif1', 'miaf']))).toBe('avif');
+    expect(detectImageFormat(ftypBytes('avis', []))).toBe('avif');
+    expect(detectImageFormat(ftypBytes('mif1', ['miaf', 'avif']))).toBe('avif');
+    expect(detectImageFormat(asciiBytes('BM\u0000\u0000'))).toBe('bmp');
   });
 
-  it('rejects other or truncated data', () => {
+  it('rejects HEIC, TIFF, SVG, text and truncated data', () => {
     expect(detectImageFormat(new Uint8Array([0xff]))).toBeNull();
+    expect(detectImageFormat(asciiBytes('GIF89'))).toBeNull();
     expect(
-      detectImageFormat(new Uint8Array([0x47, 0x49, 0x46, 0x38])),
-    ).toBeNull();
+      detectImageFormat(asciiBytes('RIFF\u0000\u0000\u0000\u0000WEB')),
+    ).toBe(null);
+    expect(detectImageFormat(ftypBytes('heic', ['mif1', 'heic']))).toBeNull();
+    expect(detectImageFormat(ftypBytes('mif1', ['heic']))).toBeNull();
+    expect(detectImageFormat(asciiBytes('II*\u0000'))).toBeNull();
+    expect(detectImageFormat(asciiBytes('<svg></svg>'))).toBeNull();
+    expect(detectImageFormat(asciiBytes('esto es texto'))).toBeNull();
     expect(detectImageFormat(new Uint8Array())).toBeNull();
+  });
+
+  it('exposes display labels for every format', () => {
+    expect(IMAGE_FORMAT_LABELS).toEqual({
+      jpeg: 'JPEG',
+      png: 'PNG',
+      webp: 'WebP',
+      avif: 'AVIF',
+      gif: 'GIF',
+      bmp: 'BMP',
+    });
   });
 });
 
 describe('validateImportCandidate', () => {
-  it('accepts JPEG and PNG files', () => {
-    expect(
-      validateImportCandidate({
-        name: 'foto.jpg',
-        type: 'image/jpeg',
-        size: 10,
-      }),
-    ).toBeNull();
-    expect(
-      validateImportCandidate({
-        name: 'dibujo.png',
-        type: 'image/png',
-        size: 10,
-      }),
-    ).toBeNull();
+  it('accepts the supported raster MIME types and extensions', () => {
+    for (const [name, type] of [
+      ['foto.jpg', 'image/jpeg'],
+      ['dibujo.png', 'image/png'],
+      ['foto.webp', 'image/webp'],
+      ['foto.avif', 'image/avif'],
+      ['animacion.gif', 'image/gif'],
+      ['mapa.bmp', 'image/bmp'],
+      ['mapa2.bmp', 'image/x-ms-bmp'],
+    ] as const) {
+      expect(validateImportCandidate({ name, type, size: 10 })).toBeNull();
+    }
   });
 
   it('accepts allowed extensions when the browser has no MIME type', () => {
-    expect(
-      validateImportCandidate({
-        name: 'FOTO.JPEG',
-        type: '',
-        size: 10,
-      }),
-    ).toBeNull();
-    expect(
-      validateImportCandidate({
-        name: 'foto.png',
-        type: 'application/octet-stream',
-        size: 10,
-      }),
-    ).toBeNull();
+    for (const name of [
+      'FOTO.JPEG',
+      'foto.png',
+      'foto.webp',
+      'foto.avif',
+      'foto.gif',
+      'foto.bmp',
+    ]) {
+      expect(validateImportCandidate({ name, type: '', size: 10 })).toBeNull();
+      expect(
+        validateImportCandidate({
+          name,
+          type: 'application/octet-stream',
+          size: 10,
+        }),
+      ).toBeNull();
+    }
   });
 
   it('rejects empty and unsupported files with Spanish messages', () => {
@@ -71,27 +117,21 @@ describe('validateImportCandidate', () => {
         size: 0,
       }),
     ).toBe(IMPORT_EMPTY_MESSAGE);
-    expect(
-      validateImportCandidate({
-        name: 'animacion.gif',
-        type: 'image/gif',
-        size: 10,
-      }),
-    ).toBe(IMPORT_UNSUPPORTED_MESSAGE);
-    expect(
-      validateImportCandidate({
-        name: 'notas.txt',
-        type: 'text/plain',
-        size: 10,
-      }),
-    ).toBe(IMPORT_UNSUPPORTED_MESSAGE);
-    expect(
-      validateImportCandidate({
-        name: 'falsa.png',
-        type: 'image/webp',
-        size: 10,
-      }),
-    ).toBe(IMPORT_UNSUPPORTED_MESSAGE);
+
+    for (const [name, type] of [
+      ['foto.heic', 'image/heic'],
+      ['foto.heif', 'image/heif'],
+      ['foto.tif', 'image/tiff'],
+      ['vector.svg', 'image/svg+xml'],
+      ['notas.txt', 'text/plain'],
+      ['pagina.html', 'text/html'],
+      ['enlace.url', 'text/uri-list'],
+      ['falsa.png', 'image/tiff'],
+    ] as const) {
+      expect(validateImportCandidate({ name, type, size: 10 })).toBe(
+        IMPORT_UNSUPPORTED_MESSAGE,
+      );
+    }
   });
 });
 

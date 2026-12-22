@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DecodedImage } from '../browser/imageDecoder';
+import {
+  UnsupportedImageFormatError,
+  type DecodedImage,
+} from '../browser/imageDecoder';
 import {
   IMPORT_DECODE_MESSAGE,
   IMPORT_EMPTY_MESSAGE,
@@ -183,6 +186,67 @@ describe('session store imports', () => {
     expect(harness.decodeImage).toHaveBeenCalledTimes(3);
     expect(getSelectedCount(state.slots)).toBe(0);
   });
+
+  it('records unsupported signatures separately from corrupt decodes', async () => {
+    const harness = createHarness();
+    harness.decodeImage.mockImplementation(async (blob) => {
+      const file = blob as File;
+
+      if (file.name === 'renombrada.png') {
+        throw new UnsupportedImageFormatError();
+      }
+
+      if (file.name === 'rota.gif') {
+        throw new Error('Decode failed.');
+      }
+
+      return decodedImage({ format: 'gif', width: 20, height: 10 });
+    });
+
+    await harness.store
+      .getState()
+      .importFiles([
+        makeFile('animada.gif', 'image/gif'),
+        makeFile('renombrada.png', 'image/png'),
+        makeFile('rota.gif', 'image/gif'),
+      ]);
+
+    const state = harness.store.getState();
+    expect(
+      state.importReport.map((item) => [
+        item.fileName,
+        item.status,
+        item.error,
+      ]),
+    ).toEqual([
+      ['animada.gif', 'imported', undefined],
+      ['renombrada.png', 'failed', IMPORT_UNSUPPORTED_MESSAGE],
+      ['rota.gif', 'failed', IMPORT_DECODE_MESSAGE],
+    ]);
+    expect(Object.values(state.images).map((image) => image.format)).toEqual([
+      'gif',
+    ]);
+  });
+
+  it('imports pasted files through the same pipeline', async () => {
+    const harness = createHarness();
+    harness.decodeImage.mockResolvedValueOnce(
+      decodedImage({ format: 'webp', width: 640, height: 480 }),
+    );
+    const pasted = new File(
+      [new Uint8Array([0x52, 0x49, 0x46, 0x46])],
+      'Imagen pegada.webp',
+      { type: 'image/webp' },
+    );
+
+    await harness.store.getState().importFiles([pasted]);
+
+    const state = harness.store.getState();
+    const character = Object.values(state.characters)[0];
+    expect(character?.name).toBe('Imagen pegada');
+    expect(state.images[character!.imageId]?.original).toBe(pasted);
+    expect(state.images[character!.imageId]?.format).toBe('webp');
+  });
 });
 
 describe('session store selection', () => {
@@ -323,6 +387,18 @@ describe('session store replacement', () => {
     expect(state.characterErrors[character.id]).toBe(IMPORT_EMPTY_MESSAGE);
     expect(state.images[character.imageId]).toEqual(oldImage);
     expect(harness.decodeImage).toHaveBeenCalledTimes(2);
+
+    harness.decodeImage.mockRejectedValueOnce(
+      new UnsupportedImageFormatError(),
+    );
+    await harness.store
+      .getState()
+      .replaceCharacter(character.id, makeFile('falsa.webp', 'image/webp'));
+    state = harness.store.getState();
+    expect(state.characterErrors[character.id]).toBe(
+      IMPORT_UNSUPPORTED_MESSAGE,
+    );
+    expect(state.images[character.imageId]).toEqual(oldImage);
   });
 
   it('ignores stale replacement results and failures', async () => {
