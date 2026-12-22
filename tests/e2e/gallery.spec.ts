@@ -312,3 +312,82 @@ test('rolls back failed replacement, commits valid replacement and confirms sele
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('keeps keyboard focus on a neighbor after removing an unselected card', async ({
+  page,
+}) => {
+  await page.goto('/guessboard/');
+  const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
+
+  await page.locator('input[type="file"][multiple]').setInputFiles([
+    { name: 'uno.png', mimeType: 'image/png', buffer: png },
+    { name: 'dos.png', mimeType: 'image/png', buffer: png },
+  ]);
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'uno' }),
+  ).toBeVisible();
+
+  const removeUno = page.getByRole('button', { name: 'Eliminar a uno' });
+  await removeUno.focus();
+  await removeUno.press('Enter');
+
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'uno' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Eliminar a dos' }),
+  ).toBeFocused();
+
+  // The last card moves focus to the library header instead of <body>.
+  const removeDos = page.getByRole('button', { name: 'Eliminar a dos' });
+  await removeDos.focus();
+  await removeDos.press('Enter');
+
+  await expect(page.getByText('Tu galería está vacía')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 3, name: 'Biblioteca' }),
+  ).toBeFocused();
+});
+
+test('keeps a stable focus target while a replacement decodes', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = window.createImageBitmap.bind(window);
+    window.createImageBitmap = ((
+      source: ImageBitmapSource,
+      options?: ImageBitmapOptions,
+    ) =>
+      new Promise<ImageBitmap>((resolve, reject) => {
+        setTimeout(() => {
+          original(source, options).then(resolve, reject);
+        }, 300);
+      })) as typeof window.createImageBitmap;
+  });
+
+  await page.goto('/guessboard/');
+  const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
+  const jpeg = await createImageBuffer(page, 'image/jpeg', 80, 50, '#2563eb');
+
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([
+      { name: 'original.png', mimeType: 'image/png', buffer: png },
+    ]);
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'original' }),
+  ).toBeVisible();
+
+  const replaceInput = page.getByLabel('Reemplazar imagen de original');
+  await replaceInput.focus();
+  await replaceInput.setInputFiles({
+    name: 'nueva.jpg',
+    mimeType: 'image/jpeg',
+    buffer: jpeg,
+  });
+
+  await expect(
+    page.getByRole('button', { name: 'Seleccionar a original' }),
+  ).toBeFocused();
+  await expect(page.getByText('80 × 50 px · JPEG')).toBeVisible();
+});

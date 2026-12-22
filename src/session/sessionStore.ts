@@ -23,7 +23,53 @@ import {
 } from '../domain/session';
 import { GUESSBOARD_TEMPLATE } from '../domain/template';
 
-export const IMPORT_CONCURRENCY = 3;
+export const DECODE_CONCURRENCY = 3;
+
+interface DecodePool {
+  run: <T>(task: () => Promise<T>) => Promise<T>;
+}
+
+function createDecodePool(limit: number): DecodePool {
+  let active = 0;
+  const waiters: Array<() => void> = [];
+
+  function release(): void {
+    active -= 1;
+    const next = waiters.shift();
+
+    if (next) {
+      active += 1;
+      next();
+    }
+  }
+
+  return {
+    run(task) {
+      return new Promise((resolve, reject) => {
+        const execute = () => {
+          void (async () => {
+            try {
+              resolve(await task());
+            } catch (error) {
+              reject(error);
+            } finally {
+              release();
+            }
+          })();
+        };
+
+        if (active < limit) {
+          active += 1;
+          execute();
+        } else {
+          waiters.push(execute);
+        }
+      });
+    },
+  };
+}
+
+const STALE_REPLACEMENT = Symbol('stale-replacement');
 
 export interface SessionDependencies {
   decodeImage: (file: Blob) => Promise<DecodedImage>;
@@ -50,6 +96,7 @@ export interface SessionState {
   deselectCharacter: (characterId: string) => void;
   replaceCharacter: (characterId: string, file: File) => Promise<void>;
   removeCharacter: (characterId: string) => void;
+  close: () => void;
 }
 
 export type SessionStore = StoreApi<SessionState>;
@@ -75,6 +122,9 @@ export function createSessionStore(
   const dependencies = { ...defaultDependencies, ...overrides };
 
   return createStore<SessionState>((set, get) => {
+    let closed = false;
+    const decodePool = createDecodePool(DECODE_CONCURRENCY);
+
     function omitKey<T>(
       record: Record<string, T>,
       key: string,
@@ -137,6 +187,10 @@ export function createSessionStore(
       },
 
       async importFiles(files) {
+        if (closed) {
+          return;
+        }
+
         const inputFiles = Array.from(files);
 
         if (
@@ -162,6 +216,10 @@ export function createSessionStore(
           itemId: string,
           update: Partial<ImportReportItem>,
         ): void {
+          if (closed) {
+            return;
+          }
+
           set((state) => ({
             importReport: state.importReport.map((item) =>
               item.id === itemId ? { ...item, ...update } : item,
@@ -170,6 +228,10 @@ export function createSessionStore(
         }
 
         async function processFile(file: File, item: ImportReportItem) {
+          if (closed) {
+            return;
+          }
+
           updateReportItem(item.id, { status: 'processing' });
 
           const validationError = validateImportCandidate(file);
@@ -182,50 +244,60 @@ export function createSessionStore(
             return;
           }
 
-          try {
-            const decoded = await dependencies.decodeImage(file);
-            const imageId = dependencies.createId('image');
-            const characterId = dependencies.createId('character');
-            const thumbnailUrl = dependencies.createThumbnailUrl(
-              decoded.thumbnail,
-            );
-            const image: ImageRecord = {
-              id: imageId,
-              fileName: file.name || 'Imagen sin nombre',
-              format: decoded.format,
-              width: decoded.width,
-              height: decoded.height,
-              original: file,
-              thumbnailUrl,
-            };
-            const character: CharacterRecord = {
-              id: characterId,
-              imageId,
-              name: getCharacterName(file.name),
-              focalPoint: { x: 0.5, y: 0.5 },
-              zoom: 1,
-              cropConfirmed: false,
-            };
+          let decoded: DecodedImage;
 
-            set((state) => ({
-              images: { ...state.images, [imageId]: image },
-              characters: { ...state.characters, [characterId]: character },
-              importReport: state.importReport.map((reportItem) =>
-                reportItem.id === item.id
-                  ? { ...reportItem, status: 'imported', error: undefined }
-                  : reportItem,
-              ),
-            }));
+          try {
+            decoded = await decodePool.run(() =>
+              dependencies.decodeImage(file),
+            );
           } catch {
             updateReportItem(item.id, {
               status: 'failed',
               error: IMPORT_DECODE_MESSAGE,
             });
+            return;
           }
+
+          if (closed) {
+            return;
+          }
+
+          const imageId = dependencies.createId('image');
+          const characterId = dependencies.createId('character');
+          const thumbnailUrl = dependencies.createThumbnailUrl(
+            decoded.thumbnail,
+          );
+          const image: ImageRecord = {
+            id: imageId,
+            fileName: file.name || 'Imagen sin nombre',
+            format: decoded.format,
+            width: decoded.width,
+            height: decoded.height,
+            original: file,
+            thumbnailUrl,
+          };
+          const character: CharacterRecord = {
+            id: characterId,
+            imageId,
+            name: getCharacterName(file.name),
+            focalPoint: { x: 0.5, y: 0.5 },
+            zoom: 1,
+            cropConfirmed: false,
+          };
+
+          set((state) => ({
+            images: { ...state.images, [imageId]: image },
+            characters: { ...state.characters, [characterId]: character },
+            importReport: state.importReport.map((reportItem) =>
+              reportItem.id === item.id
+                ? { ...reportItem, status: 'imported', error: undefined }
+                : reportItem,
+            ),
+          }));
         }
 
         async function worker() {
-          while (nextIndex < inputFiles.length) {
+          while (!closed && nextIndex < inputFiles.length) {
             const index = nextIndex;
             nextIndex += 1;
             const file = inputFiles[index];
@@ -237,7 +309,7 @@ export function createSessionStore(
           }
         }
 
-        const workerCount = Math.min(IMPORT_CONCURRENCY, inputFiles.length);
+        const workerCount = Math.min(DECODE_CONCURRENCY, inputFiles.length);
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
       },
 
@@ -289,7 +361,7 @@ export function createSessionStore(
       },
 
       async replaceCharacter(characterId, file) {
-        if (!get().characters[characterId]) {
+        if (closed || !get().characters[characterId]) {
           return;
         }
 
@@ -316,9 +388,30 @@ export function createSessionStore(
         let decoded: DecodedImage;
 
         try {
-          decoded = await dependencies.decodeImage(file);
-        } catch {
+          decoded = await decodePool.run(async () => {
+            const current = get();
+            const pending = current.pendingReplacements[characterId];
+
+            if (
+              !current.characters[characterId] ||
+              !pending ||
+              pending.requestId !== requestId
+            ) {
+              throw STALE_REPLACEMENT;
+            }
+
+            return dependencies.decodeImage(file);
+          });
+        } catch (error) {
+          if (error === STALE_REPLACEMENT) {
+            return;
+          }
+
           failReplacement(characterId, requestId, IMPORT_DECODE_MESSAGE);
+          return;
+        }
+
+        if (closed) {
           return;
         }
 
@@ -418,6 +511,31 @@ export function createSessionStore(
         if (image) {
           dependencies.revokeThumbnailUrl(image.thumbnailUrl);
         }
+      },
+
+      close() {
+        if (closed) {
+          return;
+        }
+
+        closed = true;
+
+        const current = get();
+
+        for (const image of Object.values(current.images)) {
+          dependencies.revokeThumbnailUrl(image.thumbnailUrl);
+        }
+
+        set({
+          images: {},
+          characters: {},
+          slots: createMainSlots(),
+          activeCharacterId: null,
+          importReport: [],
+          pendingReplacements: {},
+          characterErrors: {},
+          selectionNotice: null,
+        });
       },
     };
   });

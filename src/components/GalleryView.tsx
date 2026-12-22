@@ -37,6 +37,11 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   const [pendingRemovalId, setPendingRemovalId] = useState<string | null>(null);
   const removalTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shouldRestoreFocusRef = useRef(false);
+  const libraryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusTargetRef = useRef<
+    { kind: 'card'; characterId: string } | { kind: 'library' } | null
+  >(null);
+  const replaceFocusRef = useRef<string | null>(null);
 
   const characterList = Object.values(characters);
   const selectedCount = getSelectedCount(slots);
@@ -89,6 +94,40 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
     }
   }, [pendingRemovalId, headingRef]);
 
+  useEffect(() => {
+    const target = focusTargetRef.current;
+
+    if (!target) {
+      return;
+    }
+
+    focusTargetRef.current = null;
+
+    if (target.kind === 'card') {
+      document.getElementById(`remove-${target.characterId}`)?.focus();
+    } else {
+      libraryHeadingRef.current?.focus();
+    }
+  }, [characters]);
+
+  useEffect(() => {
+    const characterId = replaceFocusRef.current;
+
+    if (!characterId || !pendingReplacements[characterId]) {
+      return;
+    }
+
+    replaceFocusRef.current = null;
+
+    const target = document.getElementById(`select-${characterId}`);
+
+    if (target?.isConnected) {
+      target.focus();
+    } else {
+      headingRef.current?.focus();
+    }
+  }, [pendingReplacements, headingRef]);
+
   function handleFileInput(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
@@ -121,6 +160,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
     event.target.value = '';
 
     if (file) {
+      replaceFocusRef.current = characterId;
       void replaceCharacter(characterId, file);
     }
   }
@@ -129,6 +169,22 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
     removalTriggerRef.current = trigger;
     shouldRestoreFocusRef.current = true;
     setPendingRemovalId(characterId);
+  }
+
+  function removeUnselected(characterId: string) {
+    const index = characterList.findIndex(
+      (character) => character.id === characterId,
+    );
+    const remaining = characterList.filter(
+      (character) => character.id !== characterId,
+    );
+    const next = remaining[Math.min(index, remaining.length - 1)];
+
+    focusTargetRef.current = next
+      ? { kind: 'card', characterId: next.id }
+      : { kind: 'library' };
+
+    removeCharacter(characterId);
   }
 
   function closeRemovalDialog() {
@@ -157,7 +213,9 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
           </h2>
           <p className={styles.panelText}>
             Añade imágenes JPEG o PNG, elige hasta 24 personajes y gestiona tu
-            biblioteca. Todo se procesa en este dispositivo.
+            biblioteca. Todo se procesa en este dispositivo y tu sesión solo
+            vive en esta pestaña: si la recargas o cierras, se pierde el
+            trabajo.
           </p>
         </div>
       </div>
@@ -284,7 +342,13 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
       </div>
 
       <div className={styles.libraryHeader}>
-        <h3 className={styles.sectionTitle}>Biblioteca</h3>
+        <h3
+          className={styles.sectionTitle}
+          tabIndex={-1}
+          ref={libraryHeadingRef}
+        >
+          Biblioteca
+        </h3>
         <p className={styles.libraryCount}>
           {characterList.length}{' '}
           {characterList.length === 1
@@ -360,6 +424,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
                     <div className={styles.cardActions}>
                       <button
                         type="button"
+                        id={`select-${character.id}`}
                         className={styles.primaryButton}
                         onClick={() =>
                           slotPosition
@@ -394,12 +459,13 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
 
                       <button
                         type="button"
+                        id={`remove-${character.id}`}
                         className={styles.dangerButton}
                         onClick={(event) => {
                           if (slotPosition) {
                             requestRemoval(character.id, event.currentTarget);
                           } else {
-                            removeCharacter(character.id);
+                            removeUnselected(character.id);
                           }
                         }}
                         aria-label={`Eliminar a ${character.name}`}

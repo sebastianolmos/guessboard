@@ -515,4 +515,102 @@ describe('Gallery replacement, navigation and removal', () => {
     const cleanEvent = new Event('beforeunload', { cancelable: true });
     expect(window.dispatchEvent(cleanEvent)).toBe(true);
   });
+
+  it('requests an unload warning while an import is still pending', async () => {
+    const harness = createAppHarness();
+    const pending = createDeferred<DecodedImage>();
+    harness.decodeImage.mockImplementationOnce(() => pending.promise);
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('foto.jpg')] },
+    });
+
+    const pendingEvent = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(pendingEvent)).toBe(false);
+    expect(pendingEvent.defaultPrevented).toBe(true);
+
+    await act(async () => {
+      pending.resolve(decodedImage());
+      await pending.promise;
+    });
+  });
+});
+
+describe('Gallery keyboard focus', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('moves focus to a neighbor card after removing an unselected card', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('uno.jpg'), makeFile('dos.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'uno' });
+
+    const removeUno = screen.getByRole('button', { name: 'Eliminar a uno' });
+    removeUno.focus();
+    expect(removeUno).toHaveFocus();
+
+    fireEvent.click(removeUno);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Eliminar a dos' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('moves focus to the library header after removing the last card', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('uno.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'uno' });
+
+    const removeUno = screen.getByRole('button', { name: 'Eliminar a uno' });
+    removeUno.focus();
+    fireEvent.click(removeUno);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 3, name: 'Biblioteca' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('keeps a stable focus target while a replacement is pending', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('original.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'original' });
+
+    const pending = createDeferred<DecodedImage>();
+    harness.decodeImage.mockImplementationOnce(() => pending.promise);
+
+    const replaceInput = screen.getByLabelText('Reemplazar imagen de original');
+    replaceInput.focus();
+    fireEvent.change(replaceInput, {
+      target: { files: [makeFile('nueva.jpg')] },
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Seleccionar a original' }),
+      ).toHaveFocus(),
+    );
+
+    await act(async () => {
+      pending.resolve(decodedImage());
+      await pending.promise;
+    });
+  });
 });

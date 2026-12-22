@@ -464,3 +464,170 @@ describe('session store removal', () => {
     expect(harness.revokedUrls).toHaveLength(1);
   });
 });
+
+describe('session store decode budget', () => {
+  it('shares the decode budget between imports and replacements', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('original.jpg')]);
+    const [characterId] = Object.keys(harness.store.getState().characters);
+
+    const batch = Array.from({ length: 3 }, () =>
+      createDeferred<DecodedImage>(),
+    );
+    const replacement = createDeferred<DecodedImage>();
+    let callIndex = 0;
+    harness.decodeImage.mockImplementation(() => {
+      callIndex += 1;
+      return (batch[callIndex - 1] ?? replacement).promise;
+    });
+
+    const importPromise = harness.store
+      .getState()
+      .importFiles(
+        Array.from({ length: 3 }, (_, index) =>
+          makeFile(`lote-${index + 1}.jpg`),
+        ),
+      );
+    await vi.waitFor(() =>
+      expect(harness.decodeImage).toHaveBeenCalledTimes(4),
+    );
+
+    const replacementPromise = harness.store
+      .getState()
+      .replaceCharacter(characterId!, makeFile('nueva.jpg'));
+
+    await vi.waitFor(() =>
+      expect(
+        harness.store.getState().pendingReplacements[characterId!],
+      ).toBeDefined(),
+    );
+
+    // The shared budget is full: the replacement must wait instead of decoding.
+    expect(harness.decodeImage).toHaveBeenCalledTimes(4);
+
+    batch.forEach((deferred) => deferred.resolve(decodedImage()));
+    await importPromise;
+
+    await vi.waitFor(() =>
+      expect(harness.decodeImage).toHaveBeenCalledTimes(5),
+    );
+    replacement.resolve(decodedImage({ width: 999 }));
+    await replacementPromise;
+
+    const replaced = harness.store.getState().characters[characterId!]!;
+    expect(harness.store.getState().images[replaced.imageId]?.width).toBe(999);
+  });
+
+  it('discards a superseded replacement before it starts decoding', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('original.jpg')]);
+    const [characterId] = Object.keys(harness.store.getState().characters);
+
+    const batch = Array.from({ length: 3 }, () =>
+      createDeferred<DecodedImage>(),
+    );
+    const secondReplacement = createDeferred<DecodedImage>();
+    const decodedNames: string[] = [];
+    harness.decodeImage.mockImplementation((blob) => {
+      const name = (blob as File).name;
+      decodedNames.push(name);
+
+      if (name.startsWith('lote-')) {
+        const index =
+          Number(name.slice('lote-'.length, name.lastIndexOf('.'))) - 1;
+        return batch[index]!.promise;
+      }
+
+      if (name === 'segunda.jpg') {
+        return secondReplacement.promise;
+      }
+
+      return Promise.reject(new Error(`Unexpected decode of ${name}`));
+    });
+
+    const importPromise = harness.store
+      .getState()
+      .importFiles(
+        Array.from({ length: 3 }, (_, index) =>
+          makeFile(`lote-${index + 1}.jpg`),
+        ),
+      );
+    await vi.waitFor(() =>
+      expect(harness.decodeImage).toHaveBeenCalledTimes(4),
+    );
+
+    const firstPromise = harness.store
+      .getState()
+      .replaceCharacter(characterId!, makeFile('primera.jpg'));
+    const secondPromise = harness.store
+      .getState()
+      .replaceCharacter(characterId!, makeFile('segunda.jpg'));
+
+    batch.forEach((deferred) => deferred.resolve(decodedImage()));
+    await importPromise;
+
+    secondReplacement.resolve(decodedImage({ width: 777 }));
+    await Promise.all([firstPromise, secondPromise]);
+
+    expect(decodedNames).not.toContain('primera.jpg');
+    expect(decodedNames).toContain('segunda.jpg');
+
+    const replaced = harness.store.getState().characters[characterId!]!;
+    expect(harness.store.getState().images[replaced.imageId]?.width).toBe(777);
+  });
+});
+
+describe('session store close', () => {
+  it('revokes live URLs, clears state and discards in-flight work', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('uno.jpg')]);
+    const [characterId] = Object.keys(harness.store.getState().characters);
+    const originalImage = Object.values(harness.store.getState().images)[0]!;
+
+    const replacement = createDeferred<DecodedImage>();
+    const batch = Array.from({ length: 2 }, () =>
+      createDeferred<DecodedImage>(),
+    );
+    harness.decodeImage
+      .mockImplementationOnce(() => replacement.promise)
+      .mockImplementationOnce(() => batch[0]!.promise)
+      .mockImplementationOnce(() => batch[1]!.promise);
+
+    const replacementPromise = harness.store
+      .getState()
+      .replaceCharacter(characterId!, makeFile('nueva.jpg'));
+    const importPromise = harness.store
+      .getState()
+      .importFiles([makeFile('dos.jpg'), makeFile('tres.jpg')]);
+
+    await vi.waitFor(() =>
+      expect(harness.decodeImage).toHaveBeenCalledTimes(4),
+    );
+
+    harness.store.getState().close();
+
+    expect(harness.revokedUrls).toEqual([originalImage.thumbnailUrl]);
+    expect(harness.store.getState().images).toEqual({});
+    expect(harness.store.getState().characters).toEqual({});
+    expect(harness.store.getState().importReport).toEqual([]);
+    expect(harness.store.getState().pendingReplacements).toEqual({});
+
+    replacement.resolve(decodedImage({ width: 111 }));
+    batch.forEach((deferred) => deferred.resolve(decodedImage({ width: 222 })));
+    await Promise.all([replacementPromise, importPromise]);
+
+    expect(harness.store.getState().images).toEqual({});
+    expect(harness.store.getState().characters).toEqual({});
+    expect(harness.createThumbnailUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('is idempotent', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('uno.jpg')]);
+
+    harness.store.getState().close();
+    harness.store.getState().close();
+
+    expect(harness.revokedUrls).toEqual(['blob:thumbnail-1']);
+  });
+});

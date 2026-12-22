@@ -30,6 +30,8 @@
 
 ## 004 Gallery and selection
 
+**Done.** Gallery, selection, replacement, removal and session cleanup implemented and verified, including the independent review corrections; see [status](../status.md).
+
 - **Needs 003.** Reuse slot count and shell. Add Zustand session, three accessible view destinations, local JPEG/PNG file batches and drops, thumbnails, selection, replacement and removal. Defer paste and cropping.
 - **Accept** more than 24 imports, at most 24 selected, visible pending progress and retained state across views. Test mixed failures, stable IDs, replacement rollback and cleanup. Try large batches on tablet for memory pressure.
 

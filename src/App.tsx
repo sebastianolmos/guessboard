@@ -23,8 +23,30 @@ interface AppProps {
 }
 
 export default function App({ store }: AppProps = {}) {
-  const [fallbackStore] = useState(() => createSessionStore());
-  const activeStore = store ?? fallbackStore;
+  const [ownedStore, setOwnedStore] = useState<SessionStore | null>(null);
+
+  useEffect(() => {
+    if (store) {
+      return undefined;
+    }
+
+    const created = createSessionStore();
+    // One-time creation of the owned store: state is set once on mount so the
+    // store can be closed on unmount. StrictMode's simulated remount closes the
+    // first, unused instance and creates a fresh one, so the session survives.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOwnedStore(created);
+
+    return () => {
+      created.getState().close();
+    };
+  }, [store]);
+
+  const activeStore = store ?? ownedStore;
+
+  if (!activeStore) {
+    return null;
+  }
 
   return (
     <SessionProvider store={activeStore}>
@@ -38,7 +60,12 @@ function SessionShell() {
   const setActiveView = useSessionStore((state) => state.setActiveView);
   const slots = useSessionStore((state) => state.slots);
   const hasSessionWork = useSessionStore(
-    (state) => Object.keys(state.characters).length > 0,
+    (state) =>
+      Object.keys(state.characters).length > 0 ||
+      state.importReport.some(
+        (item) => item.status === 'queued' || item.status === 'processing',
+      ) ||
+      Object.keys(state.pendingReplacements).length > 0,
   );
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousViewRef = useRef(activeView);
