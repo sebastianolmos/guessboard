@@ -107,6 +107,8 @@
 .primaryButton:focus-visible,
 .secondaryButton:focus-visible,
 .dangerButton:focus-visible,
+.characterJump:focus-visible,
+.textInput:focus-visible,
 .primaryButton:focus-within,
 .secondaryButton:focus-within {
   outline: 3px solid var(--ink);
@@ -218,6 +220,114 @@
 
 .bulkActions > * {
   flex: 1 1 10rem;
+}
+
+.readinessList {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--ink-muted);
+}
+
+.editorNavCard {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  background: #f8fbff;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+.editorNavHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.editorNavButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.editorNavButtons > * {
+  flex: 1 1 7rem;
+}
+
+.characterStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.characterJump {
+  appearance: none;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  justify-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.4rem 0.4rem 0.55rem;
+  border: 2px solid var(--border);
+  border-radius: 0.75rem;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.characterJump:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.characterJumpActive {
+  border-color: var(--accent-strong);
+  background: #dbeafe;
+}
+
+.characterJumpPosition {
+  justify-self: start;
+  min-width: 1.5rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.characterJumpActive .characterJumpPosition {
+  background: var(--accent-strong);
+  color: #ffffff;
+}
+
+.characterJumpThumbnail {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+}
+
+.characterJumpName {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .alert {
@@ -516,6 +626,68 @@
   border-radius: 1rem;
 }
 
+.nameEditor {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.nameField {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.fieldLabel {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.textInput {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 2px solid #93c5fd;
+  border-radius: 0.65rem;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.textInput[aria-invalid='true'] {
+  border-color: #dc2626;
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.nameFeedback {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.fitList {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.92rem;
+}
+
+.fitOk {
+  color: #166534;
+}
+
+.fitBlocker {
+  color: #991b1b;
+  font-weight: 600;
+}
+
 .cropperShell {
   width: min(100%, 20rem);
   margin: 0 auto;
@@ -654,6 +826,38 @@
   max-width: none;
   user-select: none;
   pointer-events: none;
+}
+
+.printLabelBand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.4rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: #ffffff;
+  box-shadow: 0 0.2rem 0.6rem rgb(23 37 84 / 6%);
+  font-family: Helvetica, Arial, sans-serif;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.printLabelBandBlocked {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.printLabelText {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.printLabelBlocker {
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .qualityBox {

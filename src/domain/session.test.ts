@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FALLBACK_CHARACTER_NAME,
   MAIN_SLOT_COUNT,
   createMainSlots,
   deselectCharacterInSlots,
   findFirstEmptySlot,
+  findNeighborCharacterId,
+  getCharacterDisplayName,
   getSelectedCount,
   isCharacterSelected,
   listCharactersNewestFirst,
+  listSelectedCharacters,
   selectAllCharactersInSlots,
   selectCharacterInSlots,
 } from './session';
@@ -115,6 +119,37 @@ describe('session slot rules', () => {
       'character-b',
       'character-c',
     ]);
+  });
+
+  it('lists selected characters in slot order with holes and display fallbacks', () => {
+    const slots: (string | null)[] = createMainSlots(5);
+    slots[0] = 'character-a';
+    slots[2] = 'character-b';
+    slots[4] = 'missing';
+    const characters = {
+      'character-a': { id: 'character-a', name: '  Ana  ' },
+      'character-b': { id: 'character-b', name: '   ' },
+    };
+
+    expect(listSelectedCharacters(slots, characters)).toEqual([
+      { position: 1, character: characters['character-a'] },
+      { position: 3, character: characters['character-b'] },
+    ]);
+    expect(getCharacterDisplayName('  Ana  ')).toBe('Ana');
+    expect(getCharacterDisplayName(' \t ')).toBe(FALLBACK_CHARACTER_NAME);
+    expect(getCharacterDisplayName('')).toBe(FALLBACK_CHARACTER_NAME);
+  });
+
+  it('finds previous and next neighbors without wrapping', () => {
+    const ids = ['a', 'b', 'c'];
+
+    expect(findNeighborCharacterId(ids, 'b', -1)).toBe('a');
+    expect(findNeighborCharacterId(ids, 'b', 1)).toBe('c');
+    expect(findNeighborCharacterId(ids, 'a', -1)).toBeNull();
+    expect(findNeighborCharacterId(ids, 'c', 1)).toBeNull();
+    expect(findNeighborCharacterId(ids, null, 1)).toBeNull();
+    expect(findNeighborCharacterId(ids, 'missing', -1)).toBeNull();
+    expect(findNeighborCharacterId(ids, 'missing', 1)).toBeNull();
   });
 
   it('bulk selects newest characters, preserves positions and caps at slot count', () => {

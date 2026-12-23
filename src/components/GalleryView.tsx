@@ -21,6 +21,7 @@ import {
 import { IMAGE_FORMAT_LABELS } from '../domain/imageFormat';
 import {
   MAIN_SLOT_COUNT,
+  getCharacterDisplayName,
   getSelectedCount,
   listCharactersNewestFirst,
 } from '../domain/session';
@@ -608,6 +609,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
             const slotPosition = slotPositionByCharacter.get(character.id);
             const pendingReplacement = pendingReplacements[character.id];
             const replacementError = characterErrors[character.id];
+            const displayName = getCharacterDisplayName(character.name);
 
             if (!image) {
               return null;
@@ -620,7 +622,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
                     <img
                       className={styles.thumbnail}
                       src={image.thumbnailUrl}
-                      alt={`Miniatura de ${character.name}`}
+                      alt={`Miniatura de ${displayName}`}
                     />
                   </div>
                   <div className={styles.cardBody}>
@@ -628,7 +630,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
                       id={`character-${character.id}-name`}
                       className={styles.cardTitle}
                     >
-                      {character.name}
+                      {displayName}
                     </h4>
                     <p className={styles.cardMeta}>
                       {image.width} × {image.height} px ·{' '}
@@ -669,7 +671,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
                         }
                         aria-label={`${
                           slotPosition ? 'Deseleccionar' : 'Seleccionar'
-                        } a ${character.name}`}
+                        } a ${displayName}`}
                       >
                         {slotPosition ? 'Deseleccionar' : 'Seleccionar'}
                       </button>
@@ -686,7 +688,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
                           className={styles.visuallyHidden}
                           accept={ACCEPTED_IMAGE_TYPES}
                           disabled={Boolean(pendingReplacement)}
-                          aria-label={`Reemplazar imagen de ${character.name}`}
+                          aria-label={`Reemplazar imagen de ${displayName}`}
                           onChange={(event) =>
                             handleReplace(character.id, event)
                           }
@@ -704,7 +706,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
                             removeUnselected(character.id);
                           }
                         }}
-                        aria-label={`Eliminar a ${character.name}`}
+                        aria-label={`Eliminar a ${displayName}`}
                       >
                         Eliminar
                       </button>
@@ -719,7 +721,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
 
       {removalCharacter ? (
         <ConfirmRemovalDialog
-          characterName={removalCharacter.name}
+          characterName={getCharacterDisplayName(removalCharacter.name)}
           onCancel={closeRemovalDialog}
           onConfirm={confirmRemoval}
         />

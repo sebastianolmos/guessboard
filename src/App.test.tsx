@@ -1193,6 +1193,245 @@ describe('Editor framing', () => {
   });
 });
 
+describe('Editor names, navigation and readiness', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function importSelectedAndOpenEditor(names: readonly string[]) {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: {
+        files: names.map((name) => makeFile(`${name}.jpg`)),
+      },
+    });
+
+    for (const name of names) {
+      await screen.findByRole('heading', { level: 4, name });
+    }
+
+    for (const name of names) {
+      fireEvent.click(
+        screen.getByRole('button', { name: `Seleccionar a ${name}` }),
+      );
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+
+    return harness;
+  }
+
+  it('edits full Spanish names in both previews, navigates and keeps edits', async () => {
+    const harness = await importSelectedAndOpenEditor([
+      'ana',
+      'bruno',
+      'carla',
+    ]);
+    const list = screen.getByRole('list', { name: 'Personajes seleccionados' });
+    expect(within(list).getAllByRole('button')).toHaveLength(3);
+
+    function getNameInput() {
+      return screen.getByLabelText('Nombre completo') as HTMLInputElement;
+    }
+
+    const nameInput = getNameInput();
+    expect(nameInput).toHaveValue('carla');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Posición 1: ana' }));
+    expect(getNameInput()).toHaveValue('ana');
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
+
+    const rawName = '  José Peña  ';
+    fireEvent.change(getNameInput(), { target: { value: rawName } });
+
+    const characters = harness.store.getState().characters;
+    const anaId = harness.store.getState().slots[0]!;
+    expect(characters[anaId]?.name).toBe(rawName);
+    expect(getNameInput()).toHaveValue(rawName);
+
+    expect(
+      screen.getByRole('group', { name: 'Etiqueta principal' }),
+    ).toHaveTextContent('José Peña');
+    expect(
+      screen.getByRole('group', { name: 'Etiqueta secreta' }),
+    ).toHaveTextContent('José Peña');
+    expect(screen.getByText(/^Etiqueta principal: cabe/)).toBeInTheDocument();
+    expect(screen.getByText(/^Etiqueta secreta: cabe/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Encuadre de José Peña' }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes listos' }),
+    ).toHaveAttribute('aria-valuenow', '0');
+    expect(
+      screen.getByText(/^3 de 24 personajes seleccionados$/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Encuadres confirmados: 0 · Nombres que caben/),
+    ).toHaveTextContent('3');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes listos' }),
+    ).toHaveAttribute('aria-valuenow', '1');
+    expect(screen.getByText('1 de 24 listos')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(getNameInput()).toHaveValue('bruno');
+    expect(
+      screen.getByRole('heading', { name: 'Encuadre de bruno' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(getNameInput()).toHaveValue(rawName);
+    expect(
+      screen.getByRole('group', { name: 'Etiqueta principal' }),
+    ).toHaveTextContent('José Peña');
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Posición 3: carla' }));
+    expect(getNameInput()).toHaveValue('carla');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Posición 1: José Peña' }),
+    );
+    expect(getNameInput()).toHaveValue(rawName);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Encuadre confirmado.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
+    await screen.findByRole('heading', { level: 2, name: 'Galería' });
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'José Peña' }),
+    ).toBeInTheDocument();
+    const originalImage =
+      harness.store.getState().images[characters[anaId]!.imageId]!;
+    expect(originalImage.fileName).toBe('ana.jpg');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    expect(getNameInput()).toHaveValue(rawName);
+    expect(
+      screen.getByRole('group', { name: 'Etiqueta principal' }),
+    ).toHaveTextContent('José Peña');
+    expect(
+      screen.getByRole('group', { name: 'Etiqueta secreta' }),
+    ).toHaveTextContent('José Peña');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Encuadre confirmado.',
+    );
+  });
+
+  it('shows clear blockers for long, blank and non-printable names', async () => {
+    const harness = await importSelectedAndOpenEditor(['foto']);
+    const nameInput = screen.getByLabelText(
+      'Nombre completo',
+    ) as HTMLInputElement;
+    const mainLabel = screen.getByRole('group', { name: 'Etiqueta principal' });
+    const secretLabel = screen.getByRole('group', { name: 'Etiqueta secreta' });
+    const characterId = harness.store.getState().slots[0]!;
+
+    const longName = 'Alejandra Maximiliana de la Fuente';
+    fireEvent.change(nameInput, { target: { value: longName } });
+    expect(nameInput).toHaveValue(longName);
+    expect(harness.store.getState().characters[characterId]?.name).toBe(
+      longName,
+    );
+    expect(mainLabel).toHaveTextContent('No cabe en la etiqueta');
+    expect(mainLabel).not.toHaveTextContent(longName);
+    expect(secretLabel).toHaveTextContent('No cabe en la etiqueta');
+    expect(
+      screen.getByText(/^Etiqueta principal: No cabe en la etiqueta principal/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Etiqueta secreta: No cabe en la etiqueta secreta/),
+    ).toBeInTheDocument();
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes listos' }),
+    ).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.getByText(/Pendiente: .*No cabe/)).toBeInTheDocument();
+
+    fireEvent.change(nameInput, { target: { value: '   ' } });
+    expect(mainLabel).toHaveTextContent('Nombre vacío');
+    expect(secretLabel).toHaveTextContent('Nombre vacío');
+    expect(
+      screen.getAllByText(
+        /^Etiqueta (principal|secreta): El nombre está vacío/,
+      ),
+    ).toHaveLength(2);
+
+    fireEvent.change(nameInput, { target: { value: 'Ana 😀' } });
+    expect(mainLabel).toHaveTextContent('Caracteres no imprimibles');
+    expect(secretLabel).toHaveTextContent('Caracteres no imprimibles');
+    expect(
+      screen.getAllByText(
+        /^Etiqueta (principal|secreta): El nombre contiene caracteres/,
+      ),
+    ).toHaveLength(2);
+
+    fireEvent.change(nameInput, { target: { value: 'Ana' } });
+    expect(mainLabel).toHaveTextContent('Ana');
+    expect(secretLabel).toHaveTextContent('Ana');
+    expect(nameInput).toHaveAttribute('aria-invalid', 'false');
+    await waitFor(() =>
+      expect(
+        screen.getByRole('progressbar', { name: 'Personajes listos' }),
+      ).toHaveAttribute('aria-valuenow', '1'),
+    );
+  });
+
+  it('navigates a partial selected list and reports remaining readiness', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+    fireEvent.change(getImportInput(), {
+      target: {
+        files: [makeFile('uno.jpg'), makeFile('dos.jpg'), makeFile('tres.jpg')],
+      },
+    });
+
+    for (const name of ['uno', 'dos', 'tres']) {
+      await screen.findByRole('heading', { level: 4, name });
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a uno' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a dos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+
+    const list = screen.getByRole('list', { name: 'Personajes seleccionados' });
+    expect(within(list).getAllByRole('button')).toHaveLength(2);
+    expect(
+      screen.queryByRole('button', { name: /Posición 3:/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('dos');
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes listos' }),
+    ).toHaveAttribute('aria-valuetext', '0 de 24 personajes listos');
+    expect(
+      screen.getByText(/^2 de 24 personajes seleccionados$/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Faltan 22 personajes por seleccionar en la Galería.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Quedan 2 encuadres por confirmar.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('uno');
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
+  });
+});
+
 describe('Gallery keyboard focus', () => {
   beforeEach(() => {
     vi.clearAllMocks();

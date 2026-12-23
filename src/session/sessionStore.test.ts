@@ -464,6 +464,71 @@ describe('session store framing', () => {
   });
 });
 
+describe('session store names and navigation', () => {
+  it('retains full names exactly while preserving framing, crop and image data', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('foto.jpg')]);
+    const [characterId] = Object.keys(harness.store.getState().characters);
+    const originalCharacter =
+      harness.store.getState().characters[characterId!]!;
+    const originalImage =
+      harness.store.getState().images[originalCharacter.imageId]!;
+
+    harness.store.getState().selectCharacter(characterId!);
+    harness.store
+      .getState()
+      .setCharacterFraming(characterId!, { x: 0.4, y: 0.6 }, 2);
+    harness.store.getState().confirmCharacterCrop(characterId!);
+
+    const fullName = '  José María Peña Núñez 😀  ';
+    harness.store.getState().setCharacterName(characterId!, fullName);
+
+    const state = harness.store.getState();
+    const character = state.characters[characterId!]!;
+    expect(character.name).toBe(fullName);
+    expect(character.focalPoint.x).toBeCloseTo(0.4, 12);
+    expect(character.focalPoint.y).toBeCloseTo(0.6, 12);
+    expect(character.zoom).toBe(2);
+    expect(character.cropConfirmed).toBe(true);
+    expect(state.images[character.imageId]).toEqual(originalImage);
+    expect(state.slots[0]).toBe(characterId);
+
+    const snapshot = JSON.stringify(state.characters);
+    harness.store.getState().setCharacterName(characterId!, fullName);
+    harness.store.getState().setCharacterName('missing', 'Otro');
+    expect(JSON.stringify(harness.store.getState().characters)).toBe(snapshot);
+  });
+
+  it('switches the active character without changing selection or notices', async () => {
+    const harness = createHarness();
+    await harness.store
+      .getState()
+      .importFiles([makeFile('uno.jpg'), makeFile('dos.jpg')]);
+    const [firstId, secondId] = Object.keys(
+      harness.store.getState().characters,
+    );
+    harness.store.getState().selectCharacter(firstId!);
+    harness.store.getState().selectCharacter(secondId!);
+    const slotsBefore = harness.store.getState().slots;
+
+    harness.store.getState().setActiveCharacter(firstId!);
+    expect(harness.store.getState().activeCharacterId).toBe(firstId);
+    expect(harness.store.getState().slots).toBe(slotsBefore);
+    expect(harness.store.getState().selectionNotice).toBeNull();
+
+    harness.store.getState().setCharacterName(secondId!, '  Dos  ');
+    harness.store.getState().setActiveCharacter(secondId!);
+    expect(harness.store.getState().activeCharacterId).toBe(secondId);
+    expect(harness.store.getState().characters[secondId!]?.name).toBe(
+      '  Dos  ',
+    );
+
+    harness.store.getState().setActiveCharacter('missing');
+    expect(harness.store.getState().activeCharacterId).toBe(secondId);
+    expect(harness.store.getState().slots).toBe(slotsBefore);
+  });
+});
+
 describe('session store replacement', () => {
   it('commits a replacement after decoding, retaining identity and slot while resetting framing', async () => {
     const harness = createHarness();

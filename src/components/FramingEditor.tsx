@@ -23,12 +23,18 @@ import {
   focalPointToCropOffset,
   isDefaultFraming,
 } from '../domain/crop';
-import type { CharacterRecord, ImageRecord } from '../domain/session';
+import { evaluateNameFit } from '../domain/nameFit';
+import {
+  getCharacterDisplayName,
+  type CharacterRecord,
+  type ImageRecord,
+} from '../domain/session';
 import {
   SessionStoreContext,
   useSessionStore,
 } from '../session/sessionContext';
 import { CropPreview } from './CropPreview';
+import { NameEditor } from './NameEditor';
 
 interface FramingEditorProps {
   character: CharacterRecord;
@@ -70,6 +76,8 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
         renderedMediaSize,
       )
     : { x: 0, y: 0 };
+  const nameFit = evaluateNameFit(character.name);
+  const displayName = getCharacterDisplayName(character.name);
 
   useEffect(() => {
     cropRef.current = cropOffset;
@@ -158,11 +166,14 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
   return (
     <div className={styles.framingEditor}>
       <div className={styles.framingPanel}>
-        <h3 className={styles.sectionTitle}>Encuadre de {character.name}</h3>
+        <h3 className={styles.sectionTitle}>Encuadre de {displayName}</h3>
         <p className={styles.sectionText}>
-          Ajusta la zona visible para las dos formas de la lámina. El original
-          no se modifica y el encuadre se conserva al cambiar de vista.
+          Escribe el nombre completo y ajusta la zona visible para las dos
+          formas de la lámina. El original no se modifica y los cambios se
+          conservan al cambiar de personaje o de vista.
         </p>
+
+        <NameEditor character={character} nameFit={nameFit} />
 
         <div className={styles.cropperShell} onKeyDown={handleCropperKeyDown}>
           <div
@@ -279,19 +290,23 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
         <div className={styles.previewGrid}>
           <CropPreview
             label="Vista principal"
-            alt={`Vista previa principal de ${character.name}`}
+            labelAriaLabel="Etiqueta principal"
+            alt={`Vista previa principal de ${displayName}`}
             imageUrl={image.thumbnailUrl}
             source={source}
             rect={framing.main}
             aspect={GUESSBOARD_CROP_TARGETS.main.aspect}
+            labelFit={nameFit.main}
           />
           <CropPreview
             label="Vista secreta"
-            alt={`Vista previa secreta de ${character.name}`}
+            labelAriaLabel="Etiqueta secreta"
+            alt={`Vista previa secreta de ${displayName}`}
             imageUrl={image.thumbnailUrl}
             source={source}
             rect={framing.secret}
             aspect={GUESSBOARD_CROP_TARGETS.secret.aspect}
+            labelFit={nameFit.secret}
           />
         </div>
 

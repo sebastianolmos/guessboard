@@ -44,6 +44,59 @@ export const MAIN_SLOT_COUNT =
 
 export const SELECTION_LIMIT_MESSAGE =
   'Ya hay 24 personajes seleccionados. Deselecciona uno antes de añadir otro.';
+export const FALLBACK_CHARACTER_NAME = 'Sin nombre';
+
+export interface SelectedCharacterEntry<T> {
+  position: number;
+  character: T;
+}
+
+export function getCharacterDisplayName(name: string): string {
+  return name.trim() || FALLBACK_CHARACTER_NAME;
+}
+
+export function listSelectedCharacters<T extends { id: string }>(
+  slots: readonly (string | null)[],
+  characters: Record<string, T>,
+): SelectedCharacterEntry<T>[] {
+  const seen = new Set<string>();
+  const entries: SelectedCharacterEntry<T>[] = [];
+
+  slots.forEach((characterId, index) => {
+    if (!characterId || seen.has(characterId)) {
+      return;
+    }
+
+    const character = characters[characterId];
+
+    if (!character) {
+      return;
+    }
+
+    seen.add(characterId);
+    entries.push({ position: index + 1, character });
+  });
+
+  return entries;
+}
+
+export function findNeighborCharacterId(
+  orderedCharacterIds: readonly string[],
+  activeCharacterId: string | null,
+  direction: -1 | 1,
+): string | null {
+  if (!activeCharacterId) {
+    return null;
+  }
+
+  const index = orderedCharacterIds.indexOf(activeCharacterId);
+
+  if (index === -1) {
+    return null;
+  }
+
+  return orderedCharacterIds[index + direction] ?? null;
+}
 
 export type SelectCharacterResult =
   | { ok: true; slots: (string | null)[]; position: number }

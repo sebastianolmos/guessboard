@@ -1,0 +1,284 @@
+import {
+  Encodings,
+  Font,
+  FontNames,
+  type EncodingType,
+} from '@pdf-lib/standard-fonts';
+import { GUESSBOARD_TEMPLATE, type BoardTemplate } from './template';
+
+export type LabelShape = 'main' | 'secret';
+
+export interface LabelTarget {
+  widthMm: number;
+  heightMm: number;
+}
+
+export interface LabelTargets {
+  main: LabelTarget;
+  secret: LabelTarget;
+}
+
+export type LabelFitBlockerKind = 'blank' | 'missing-glyphs' | 'overflow';
+
+export interface LabelFitBlocker {
+  kind: LabelFitBlockerKind;
+  shortMessage: string;
+  message: string;
+}
+
+export interface LabelFit {
+  shape: LabelShape;
+  text: string;
+  fits: boolean;
+  fontSizePt: number | null;
+  shrunk: boolean;
+  widthMm: number;
+  heightMm: number;
+  usableWidthMm: number;
+  usableHeightMm: number;
+  blocker: LabelFitBlocker | null;
+}
+
+export interface NameFit {
+  raw: string;
+  text: string;
+  missingGlyphs: string[];
+  main: LabelFit;
+  secret: LabelFit;
+  ready: boolean;
+  blockers: string[];
+}
+
+export const PROVISIONAL_LABEL_FONT = 'Helvetica';
+export const PROVISIONAL_FONT_NOTE =
+  'Medición provisional con Helvetica; el tamaño final se comprobará al imprimir.';
+export const LABEL_BASE_FONT_SIZE_PT = 10;
+export const LABEL_MIN_FONT_SIZE_PT = 7;
+export const LABEL_HORIZONTAL_PADDING_MM = 0.5;
+export const LABEL_VERTICAL_PADDING_MM = 0.4;
+
+const POINTS_PER_MM = 72 / 25.4;
+const MM_PER_POINT = 25.4 / 72;
+const labelFont = Font.load(FontNames.Helvetica);
+const winAnsi: EncodingType = Encodings.WinAnsi;
+const FALLBACK_ASCENDER = 718;
+const FALLBACK_DESCENDER = -207;
+const LINE_HEIGHT_EM =
+  ((labelFont.Ascender ?? FALLBACK_ASCENDER) -
+    (labelFont.Descender ?? FALLBACK_DESCENDER)) /
+  1000;
+
+const SHAPE_DESCRIPTIONS: Record<LabelShape, string> = {
+  main: 'principal',
+  secret: 'secreta',
+};
+
+export function deriveLabelTargets(template: BoardTemplate): LabelTargets {
+  return {
+    main: {
+      widthMm: template.main.label.width,
+      heightMm: template.main.label.height,
+    },
+    secret: {
+      widthMm: template.secret.label.width,
+      heightMm: template.secret.label.height,
+    },
+  };
+}
+
+export const GUESSBOARD_LABEL_TARGETS = deriveLabelTargets(GUESSBOARD_TEMPLATE);
+
+export function formatMeasurement(value: number, digits = 1): string {
+  return value.toFixed(digits).replace('.', ',');
+}
+
+export function normalizeNameForLabel(raw: string): string {
+  return raw
+    .normalize('NFC')
+    .trim()
+    .replace(/[\t\n\r]+/g, ' ');
+}
+
+export function measureLabelTextWidthUnits(text: string): number {
+  let widthUnits = 0;
+  let previousGlyphName: string | null = null;
+
+  for (const character of text) {
+    const codePoint = character.codePointAt(0);
+
+    if (
+      codePoint === undefined ||
+      !winAnsi.canEncodeUnicodeCodePoint(codePoint)
+    ) {
+      continue;
+    }
+
+    const { name } = winAnsi.encodeUnicodeCodePoint(codePoint);
+    const width = labelFont.getWidthOfGlyph(name) ?? 0;
+    const kerning = previousGlyphName
+      ? (labelFont.getXAxisKerningForPair(previousGlyphName, name) ?? 0)
+      : 0;
+
+    widthUnits += width + kerning;
+    previousGlyphName = name;
+  }
+
+  return widthUnits;
+}
+
+export function findMissingGlyphs(text: string): string[] {
+  const missing: string[] = [];
+
+  for (const character of text) {
+    const codePoint = character.codePointAt(0);
+
+    if (
+      codePoint === undefined ||
+      !winAnsi.canEncodeUnicodeCodePoint(codePoint)
+    ) {
+      if (!missing.includes(character)) {
+        missing.push(character);
+      }
+    }
+  }
+
+  return missing;
+}
+
+function createBlocker(
+  kind: LabelFitBlockerKind,
+  shortMessage: string,
+  message: string,
+): LabelFitBlocker {
+  return { kind, shortMessage, message };
+}
+
+function evaluateLabelFit(
+  shape: LabelShape,
+  text: string,
+  missingGlyphs: readonly string[],
+  target: LabelTarget,
+): LabelFit {
+  const usableWidthMm = Math.max(
+    0,
+    target.widthMm - LABEL_HORIZONTAL_PADDING_MM * 2,
+  );
+  const usableHeightMm = Math.max(
+    0,
+    target.heightMm - LABEL_VERTICAL_PADDING_MM * 2,
+  );
+
+  if (text.length === 0) {
+    return {
+      shape,
+      text,
+      fits: false,
+      fontSizePt: null,
+      shrunk: false,
+      widthMm: 0,
+      heightMm: 0,
+      usableWidthMm,
+      usableHeightMm,
+      blocker: createBlocker(
+        'blank',
+        'Nombre vacío',
+        'El nombre está vacío. Escribe un nombre para el personaje.',
+      ),
+    };
+  }
+
+  if (missingGlyphs.length > 0) {
+    return {
+      shape,
+      text,
+      fits: false,
+      fontSizePt: null,
+      shrunk: false,
+      widthMm: 0,
+      heightMm: 0,
+      usableWidthMm,
+      usableHeightMm,
+      blocker: createBlocker(
+        'missing-glyphs',
+        'Caracteres no imprimibles',
+        `El nombre contiene caracteres que no se pueden imprimir: ${missingGlyphs.join(' ')}.`,
+      ),
+    };
+  }
+
+  const widthUnits = measureLabelTextWidthUnits(text);
+  const heightFitPt = (usableHeightMm * POINTS_PER_MM) / LINE_HEIGHT_EM;
+  const widthFitPt =
+    widthUnits > 0
+      ? (usableWidthMm * POINTS_PER_MM) / (widthUnits / 1000)
+      : Number.POSITIVE_INFINITY;
+  const fittedPt = Math.min(LABEL_BASE_FONT_SIZE_PT, widthFitPt, heightFitPt);
+
+  if (fittedPt >= LABEL_MIN_FONT_SIZE_PT) {
+    return {
+      shape,
+      text,
+      fits: true,
+      fontSizePt: fittedPt,
+      shrunk: fittedPt < LABEL_BASE_FONT_SIZE_PT - 1e-6,
+      widthMm: (widthUnits / 1000) * fittedPt * MM_PER_POINT,
+      heightMm: LINE_HEIGHT_EM * fittedPt * MM_PER_POINT,
+      usableWidthMm,
+      usableHeightMm,
+      blocker: null,
+    };
+  }
+
+  const widthMm = (widthUnits / 1000) * LABEL_MIN_FONT_SIZE_PT * MM_PER_POINT;
+  const heightMm = LINE_HEIGHT_EM * LABEL_MIN_FONT_SIZE_PT * MM_PER_POINT;
+
+  return {
+    shape,
+    text,
+    fits: false,
+    fontSizePt: LABEL_MIN_FONT_SIZE_PT,
+    shrunk: false,
+    widthMm,
+    heightMm,
+    usableWidthMm,
+    usableHeightMm,
+    blocker: createBlocker(
+      'overflow',
+      'No cabe en la etiqueta',
+      `No cabe en la etiqueta ${SHAPE_DESCRIPTIONS[shape]} al tamaño mínimo de ${formatMeasurement(LABEL_MIN_FONT_SIZE_PT)} pt: ocupa ${formatMeasurement(widthMm)} × ${formatMeasurement(heightMm)} mm y el espacio útil es ${formatMeasurement(usableWidthMm)} × ${formatMeasurement(usableHeightMm)} mm.`,
+    ),
+  };
+}
+
+export function evaluateNameFit(
+  raw: string,
+  targets: LabelTargets = GUESSBOARD_LABEL_TARGETS,
+): NameFit {
+  const text = normalizeNameForLabel(raw);
+  const missingGlyphs = findMissingGlyphs(text);
+  const main = evaluateLabelFit('main', text, missingGlyphs, targets.main);
+  const secret = evaluateLabelFit(
+    'secret',
+    text,
+    missingGlyphs,
+    targets.secret,
+  );
+  const blockers: string[] = [];
+
+  for (const fit of [main, secret]) {
+    if (fit.blocker && !blockers.includes(fit.blocker.message)) {
+      blockers.push(fit.blocker.message);
+    }
+  }
+
+  return {
+    raw,
+    text,
+    missingGlyphs,
+    main,
+    secret,
+    ready:
+      text.length > 0 && missingGlyphs.length === 0 && main.fits && secret.fits,
+    blockers,
+  };
+}

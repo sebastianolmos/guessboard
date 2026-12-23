@@ -51,6 +51,8 @@
 
 ## 007 Names and navigation
 
+**Done.** Full names, measured Helvetica fit feedback in both label bands, previous/next and thumbnail navigation, and readiness progress are implemented and verified; printed readability and final font/size remain pending for 011; see [status](../status.md).
+
 - **Needs 006.** Reuse drafts and both previews. Add full names, measured fit feedback, previous, next, thumbnail jumps and readiness progress. Exclude sheet interactions.
 - **Accept** edits survive navigation and both labels show the intended text or a clear blocker. Test whitespace, Spanish glyphs, overflow and partial lists. Inspect readability and focus. Print size remains provisional until 011.
 

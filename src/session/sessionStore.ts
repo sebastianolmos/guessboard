@@ -120,6 +120,8 @@ export interface SessionState {
   ) => void;
   resetCharacterFraming: (characterId: string) => void;
   confirmCharacterCrop: (characterId: string) => void;
+  setCharacterName: (characterId: string, name: string) => void;
+  setActiveCharacter: (characterId: string) => void;
   close: () => void;
 }
 
@@ -658,6 +660,38 @@ export function createSessionStore(
             },
           },
         });
+      },
+
+      setCharacterName(characterId, name) {
+        const current = get();
+        const character = current.characters[characterId];
+
+        if (!character || character.name === name) {
+          return;
+        }
+
+        set({
+          characters: {
+            ...current.characters,
+            [characterId]: {
+              ...character,
+              name,
+            },
+          },
+        });
+      },
+
+      setActiveCharacter(characterId) {
+        const current = get();
+
+        if (
+          !current.characters[characterId] ||
+          current.activeCharacterId === characterId
+        ) {
+          return;
+        }
+
+        set({ activeCharacterId: characterId });
       },
 
       close() {
