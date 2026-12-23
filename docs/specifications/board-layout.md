@@ -2,7 +2,7 @@
 
 ## Evidence and authority
 
-Accepted implementation baseline for Electronic Guess Who? Extra, Hasbro 2007, M14635. The developer measured two original 600 DPI scans (blue Caras Chistosas and red Animales), confirmed the outer size with a ruler and successfully printed, cut and fitted a numbered calibration sheet. Interior measurements are scan-based and validated together by that fit. Individual measurement uncertainties were not supplied. Reopen dimensions only for reproducible misalignment after checking print scale. Keep all source scans outside the repository.
+Accepted implementation baseline for Electronic Guess Who? Extra, Hasbro 2007, M14635. The developer measured two original 600 DPI scans (blue Caras Chistosas and red Animales), confirmed the outer size with a ruler and successfully printed, cut and fitted a numbered calibration sheet. In 011 the developer also reported that the calibration and both final application pages fit correctly for play and accepted both exports; detailed measurements are tracked in [status](../status.md). Interior measurements are scan-based and validated together by that fit. Individual measurement uncertainties were not supplied. Reopen dimensions only for reproducible misalignment after checking print scale. Keep all source scans outside the repository.
 
 ## Physical inputs
 
@@ -16,7 +16,7 @@ Landscape sheet **271 × 192 mm**, origin at its top left, X right, Y down. All 
 | Gap X, Y | 6, 11.45 | 0, 4.95 |
 | Label width × height | 21.5 × 4.7 | 19.5 × 4.7 |
 
-Use 0.35 mm as the recommended initial stroke. Draw shared vertical secret borders once. Stroke and typography require print review.
+Use 0.35 mm as the recommended initial stroke. Draw shared vertical secret borders once. Stroke and typography were reviewed and accepted in 011; see [status](../status.md).
 
 ## Derived geometry
 
@@ -72,6 +72,6 @@ Export one independent low-ink A4 page even with an empty project. Include sheet
 
 1. Print landscape at 100% / actual size with fitting disabled. Measure both spans and the outside dimensions before cutting. Record actual values and printer settings. Investigate driver scaling or clipping first.
 2. Cut on the outline, insert and check all windows and selectors. Record side, row, column and displacement for repeatable problems. No allowable physical error has been established.
-3. Repeat with both final application pages. Check framing, visibility of secret images, readable names, photo detail, upright orientation, matching characters and actual play. Developer acceptance remains pending for both application exports.
+3. Repeat with both final application pages. Check framing, visibility of secret images, readable names, photo detail, upright orientation, matching characters and actual play. The developer accepted both application exports in 011 after printing and checking fit for play; detailed measurements and viewer notes were not recorded separately ([status](../status.md)).
 
 See [automated checks](../development/testing.md) for numerical tolerances and coverage.

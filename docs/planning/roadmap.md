@@ -51,10 +51,10 @@
 
 ## 007 Names and navigation
 
-**Done.** Full names, measured Helvetica fit feedback in both label bands, cropped navigation thumbnails, previous/next navigation, immediately applied framing without a separate confirmation state, and readiness progress are implemented and verified; printed readability and final font/size remain pending for 011; see [status](../status.md).
+**Done.** Full names, measured Helvetica fit feedback in both label bands, cropped navigation thumbnails, previous/next navigation, immediately applied framing without a separate confirmation state, and readiness progress are implemented and verified; printed readability and the font/size range were accepted in 011; see [status](../status.md).
 
 - **Needs 006.** Reuse drafts and both previews. Add full names, measured fit feedback, previous, next, thumbnail jumps and readiness progress. Exclude sheet interactions.
-- **Accept** edits survive navigation and both labels show the intended text or a clear blocker. Test whitespace, Spanish glyphs, overflow and partial lists. Inspect readability and focus. Print size remains provisional until 011.
+- **Accept** edits survive navigation and both labels show the intended text or a clear blocker. Test whitespace, Spanish glyphs, overflow and partial lists. Inspect readability and focus. Printed readability and size range were accepted in 011.
 
 ## 008 Complete sheet preview
 
@@ -70,17 +70,21 @@
 
 ## 010 Final PDF
 
-**Done.** Two-page blue-then-red A4 PDF export with optional cut marks, actual-size instructions, readiness-linked fixes, editable title bar, side-colored grid option, preview-header side switch, vertical linked credit line and local download is implemented and verified; physical print acceptance, viewer font substitution, credit-link behavior in a desktop viewer and memory checks on real large photos remain pending for 011; see [status](../status.md).
+**Done.** Two-page blue-then-red A4 PDF export with optional cut marks, actual-size instructions, readiness-linked fixes, editable title bar, side-colored grid option, preview-header side switch, vertical linked credit line and local download is implemented and verified; physical print acceptance and developer approval were recorded in 011, with detailed numeric measurements, viewer font-substitution notes and real large-photo memory checks not supplied; see [status](../status.md).
 
 - **Needs 009.** Reuse calibration adapter, scene, font metrics, crop renderer and readiness checks. Add optional cut marks, actual-size instructions and local download. Exclude project persistence.
 - **Accept** incomplete work links to fixes and complete work produces blue then red pages with matching previews. Run full PDF matrix and browser download tests including low resolution and failed export recovery. Inspect accents, orientation and image detail. Watch peak memory and font substitution.
 
 ## 011 Physical validation
 
+**Done.** Developer reported that the calibration sheet and both final application pages print and fit correctly for play and accepted both application exports; no reproducible defects were reported, so no template or export changes were needed. Numeric measurements and detailed viewer/device notes were not recorded; see [status](../status.md).
+
 - **Needs 010.** Reuse both exports and the [print procedure](../specifications/board-layout.md#calibration-and-physical-acceptance). Correct reproducible defects only. Exclude new templates.
 - **Accept** documented developer approval after measuring, cutting, fitting and playing both sides. Rerun full checks and add regressions for corrections. Distinguish driver scale from geometry errors. Keep acceptance open without physical evidence.
 
 ## 012 Usability and accessibility
+
+**Done.** Closed by developer decision after the complete journey worked in use; current contrast, labels, keyboard, touch, focus, feedback, loss-prevention and responsive behavior is accepted. Formal accessibility audit and intended-user observation records were not produced; broader UI/UX refinement and additional sheet customization are planned after 014; see [status](../status.md).
 
 - **Needs 010.** Reuse the complete journey. Refine contrast, labels, focus, feedback, loss prevention and responsive controls. Exclude new features. Can proceed during physical review.
 - **Accept** a child can create with minimal help and adults can revise and print. Test keyboard-only and touch flows, errors and session warnings. Observe intended users and review visual consistency. Record remaining barriers without personal details. MVP completion also requires 011.
