@@ -272,6 +272,28 @@ describe('session draft persistence', () => {
     second.store.getState().close();
   });
 
+  it('restores generic names and holes without renaming or auto-filling them', async () => {
+    const storage = new FakeDraftStorage();
+    const first = createHarness(storage);
+    await first.store.getState().hydrateDraft();
+    await importOne(first, 'image.png');
+    await importOne(first, 'image.png');
+    first.store.getState().setCharacterName('character-2', 'Imagen pegada');
+    first.store.getState().deselectCharacter('character-2');
+    await first.store.getState().flushDraftSave();
+    first.store.getState().close();
+
+    const second = createHarness(storage);
+    await second.store.getState().hydrateDraft();
+    const restored = second.store.getState();
+
+    expect(restored.characters['character-1']?.name).toBe('Personaje 1');
+    expect(restored.characters['character-2']?.name).toBe('Imagen pegada');
+    expect(restored.slots.slice(0, 3)).toEqual(['character-1', null, null]);
+    expect(Object.keys(restored.characters)).toHaveLength(2);
+    second.store.getState().close();
+  });
+
   it('discards corrupt or incompatible drafts and reports load failures without blocking editing', async () => {
     const invalidStorage = new FakeDraftStorage();
     const invalid = createHarness(invalidStorage);

@@ -154,12 +154,6 @@ async function importFiles(
   ).toBeVisible({ timeout: 30_000 });
 }
 
-async function selectInOrder(page: Page, names: readonly string[]) {
-  for (const name of names) {
-    await page.getByRole('button', { name: `Seleccionar a ${name}` }).click();
-  }
-}
-
 function makeNames(prefix: string, count = 24): string[] {
   return Array.from(
     { length: count },
@@ -390,7 +384,6 @@ test('links incomplete work to fixes and disables final export', async ({
   await importFiles(page, [
     { name: 'foto.png', mimeType: 'image/png', buffer: png },
   ]);
-  await page.getByRole('button', { name: 'Seleccionar a foto' }).click();
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Lámina' }),
@@ -444,7 +437,6 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
       buffer: png,
     })),
   );
-  await selectInOrder(page, names);
   await navigation(page).getByRole('button', { name: 'Editor' }).click();
   await page.getByRole('button', { name: 'Posición 1: P01' }).click();
   await page.getByLabel('Nombre completo').fill('  José Peña  ');
@@ -549,9 +541,7 @@ test('renders orientation, image detail, low resolution and zoom-out white margi
     { name: 'detalle.png', mimeType: 'image/png', buffer: detailPng },
     { name: 'fondo.png', mimeType: 'image/png', buffer: zoomOutPng },
   ];
-  const names = [...plainNames, 'orientada', 'detalle', 'fondo'];
   await importFiles(page, files);
-  await selectInOrder(page, names);
   await navigation(page).getByRole('button', { name: 'Editor' }).click();
   await page.getByRole('button', { name: /Posición \d+: fondo$/ }).click();
   const slider = page.getByLabel('Zoom');
@@ -640,7 +630,6 @@ test('customizes the title bar and side-colored grids from the collapsible optio
       buffer: png,
     })),
   );
-  await selectInOrder(page, names);
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
 
   const sheet = page.getByTestId('sheet-preview');
@@ -762,7 +751,6 @@ test('recovers from a failed browser export and bounds image bitmaps during down
       buffer: png,
     })),
   );
-  await selectInOrder(page, names);
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
   await expect(
     page.getByText('24 de 24 personajes seleccionados'),

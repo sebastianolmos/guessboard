@@ -4,8 +4,11 @@ import {
   IMPORT_EMPTY_MESSAGE,
   IMPORT_UNSUPPORTED_MESSAGE,
   getCharacterName,
+  isGenericCharacterName,
+  resolveImportCharacterName,
   validateImportCandidate,
 } from './importRules';
+import { evaluateNameFit } from './nameFit';
 
 function asciiBytes(text: string): Uint8Array {
   return Uint8Array.from(text, (character) => character.charCodeAt(0));
@@ -141,5 +144,67 @@ describe('getCharacterName', () => {
     expect(getCharacterName('sin-extension')).toBe('sin-extension');
     expect(getCharacterName('  .png')).toBe('Sin nombre');
     expect(getCharacterName('')).toBe('Sin nombre');
+  });
+});
+
+describe('character name suggestions', () => {
+  it('detects generic sources and names that fail print validation', () => {
+    for (const source of [
+      '',
+      '   ',
+      '.png',
+      'Sin nombre',
+      'image.png',
+      'image (2).jpg',
+      'Imagen pegada.png',
+      'Imagen pegada 3.webp',
+      '123456.jpg',
+      'IMG_1234.JPG',
+      'DSC0001.jpg',
+      'DSC_0002.jpg',
+      'PXL_20240101_123456789.png',
+      'DCIM_99.png',
+      'Alejandra Maximiliana de la Fuente.png',
+      'Ana 😀.png',
+    ]) {
+      const baseName = getCharacterName(source);
+      expect(isGenericCharacterName(baseName), source).toBe(true);
+    }
+  });
+
+  it('retains meaningful descriptive names', () => {
+    for (const [source, expected] of [
+      ['Luna.png', 'Luna'],
+      ['María José.PNG', 'María José'],
+      ['personaje-01.jpg', 'personaje-01'],
+      ['sin-extension', 'sin-extension'],
+      ['foto 2.jpg', 'foto 2'],
+    ] as const) {
+      const baseName = getCharacterName(source);
+      expect(isGenericCharacterName(baseName), source).toBe(false);
+      expect(resolveImportCharacterName(source, [])).toBe(expected);
+    }
+  });
+
+  it('allocates distinct Personaje N fallbacks across existing characters', () => {
+    const existing = ['Personaje 1', 'personaje 3', 'Luna'];
+    expect(resolveImportCharacterName('image.png', existing)).toBe(
+      'Personaje 2',
+    );
+    expect(resolveImportCharacterName('Imagen pegada.png', existing)).toBe(
+      'Personaje 2',
+    );
+    expect(
+      resolveImportCharacterName('image.png', [...existing, 'Personaje 2']),
+    ).toBe('Personaje 4');
+    expect(resolveImportCharacterName('Luna.png', existing)).toBe('Luna');
+  });
+
+  it('keeps generated fallback names printable in both labels', () => {
+    for (let number = 1; number <= 24; number += 1) {
+      const name = `Personaje ${number}`;
+      const fit = evaluateNameFit(name);
+      expect(fit.ready, name).toBe(true);
+    }
   });
 });

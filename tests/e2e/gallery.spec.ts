@@ -92,6 +92,7 @@ test('imports mixed batches and drops, then retains selection across views', asy
   await expect(
     page.getByText('Importación terminada: 2 añadidas, 2 con error.'),
   ).toBeVisible();
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '2');
   await expect(library(page).getByRole('listitem')).toHaveCount(2);
   await expect(page.getByText('rota.png', { exact: true })).toBeVisible();
   await expect(page.getByText('notas.txt', { exact: true })).toBeVisible();
@@ -132,27 +133,24 @@ test('imports mixed batches and drops, then retains selection across views', asy
     page.getByText('Importación terminada: 1 añadida.'),
   ).toBeVisible();
   await expect(library(page).getByRole('listitem')).toHaveCount(3);
-
-  await page.getByRole('button', { name: 'Seleccionar a roja' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a azul' }).click();
-  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '2');
-  await expect(page.getByText('2 de 24')).toBeVisible();
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '3');
+  await expect(page.getByText('3 de 24')).toBeVisible();
 
   await viewNav(page).getByRole('button', { name: 'Editor' }).click();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Editor' }),
   ).toBeFocused();
   await expect(
-    page.getByText('2 de 24 personajes seleccionados'),
+    page.getByText('3 de 24 personajes seleccionados'),
   ).toBeVisible();
-  await expect(page.getByText(/Personaje activo:/)).toContainText('azul');
+  await expect(page.getByText(/Personaje activo:/)).toContainText('soltada');
 
   await viewNav(page).getByRole('button', { name: 'Lámina' }).click();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Lámina' }),
   ).toBeFocused();
   await expect(
-    page.getByText('2 de 24 personajes seleccionados'),
+    page.getByText('3 de 24 personajes seleccionados'),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Descargar calibración PDF' }),
@@ -215,12 +213,6 @@ test('shows the newest import first and selects or deselects all characters', as
     exact: true,
   });
 
-  await expect(selectAll).toBeEnabled();
-  await expect(deselectAll).toBeDisabled();
-
-  await selectAll.click();
-  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '2');
-
   const segundaCard = library(page)
     .getByRole('listitem')
     .filter({
@@ -232,11 +224,12 @@ test('shows the newest import first and selects or deselects all characters', as
       has: page.getByRole('heading', { level: 4, name: 'primera' }),
     });
 
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '2');
   await expect(
-    segundaCard.getByText('Seleccionado · posición 1'),
+    primeraCard.getByText('Seleccionado · posición 1'),
   ).toBeVisible();
   await expect(
-    primeraCard.getByText('Seleccionado · posición 2'),
+    segundaCard.getByText('Seleccionado · posición 2'),
   ).toBeVisible();
   await expect(selectAll).toBeDisabled();
   await expect(deselectAll).toBeEnabled();
@@ -247,6 +240,17 @@ test('shows the newest import first and selects or deselects all characters', as
   await expect(primeraCard.getByText('Sin seleccionar')).toBeVisible();
   await expect(selectAll).toBeEnabled();
   await expect(deselectAll).toBeDisabled();
+
+  await selectAll.click();
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '2');
+  await expect(
+    segundaCard.getByText('Seleccionado · posición 1'),
+  ).toBeVisible();
+  await expect(
+    primeraCard.getByText('Seleccionado · posición 2'),
+  ).toBeVisible();
+  await expect(selectAll).toBeDisabled();
+  await expect(deselectAll).toBeEnabled();
 });
 
 test('imports more than 24 images and enforces the 24 selection limit', async ({
@@ -266,14 +270,24 @@ test('imports more than 24 images and enforces the 24 selection limit', async ({
   ).toBeVisible({ timeout: 30_000 });
   await expect(library(page).getByRole('listitem')).toHaveCount(26);
 
-  for (let index = 1; index <= 24; index += 1) {
-    const name = `personaje-${String(index).padStart(2, '0')}`;
-    await page.getByRole('button', { name: `Seleccionar a ${name}` }).click();
-  }
-
   await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '24');
   await expect(page.getByText('24 de 24')).toBeVisible();
   await expect(page.getByText(/Has alcanzado el límite de 24/)).toBeVisible();
+
+  const card25 = library(page)
+    .getByRole('listitem')
+    .filter({
+      has: page.getByRole('heading', { level: 4, name: 'personaje-25' }),
+    });
+  await expect(card25.getByText('Sin seleccionar')).toBeVisible();
+  await expect(
+    page
+      .getByRole('listitem')
+      .filter({
+        has: page.getByRole('heading', { level: 4, name: 'personaje-01' }),
+      })
+      .getByText('Seleccionado · posición 1'),
+  ).toBeVisible();
 
   await page
     .getByRole('button', { name: 'Seleccionar a personaje-25' })
@@ -282,11 +296,6 @@ test('imports more than 24 images and enforces the 24 selection limit', async ({
     'Ya hay 24 personajes seleccionados. Deselecciona uno antes de añadir otro.',
   );
 
-  const card25 = library(page)
-    .getByRole('listitem')
-    .filter({
-      has: page.getByRole('heading', { level: 4, name: 'personaje-25' }),
-    });
   await expect(card25.getByText('Sin seleccionar')).toBeVisible();
   await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '24');
 
@@ -342,7 +351,9 @@ test('rolls back failed replacement, commits valid replacement and confirms sele
   await expect(
     page.getByRole('heading', { level: 4, name: 'original' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Seleccionar a original' }).click();
+  await expect(
+    library(page).getByText('Seleccionado · posición 1'),
+  ).toBeVisible();
 
   await page.getByLabel('Reemplazar imagen de original').setInputFiles({
     name: 'rota.png',
@@ -407,6 +418,7 @@ test('keeps keyboard focus on a neighbor after removing an unselected card', asy
   await expect(
     page.getByRole('heading', { level: 4, name: 'uno' }),
   ).toBeVisible();
+  await page.getByRole('button', { name: 'Deseleccionar a uno' }).click();
 
   const removeUno = page.getByRole('button', { name: 'Eliminar a uno' });
   await removeUno.focus();
@@ -420,6 +432,7 @@ test('keeps keyboard focus on a neighbor after removing an unselected card', asy
   ).toBeFocused();
 
   // The last card moves focus to the library header instead of <body>.
+  await page.getByRole('button', { name: 'Deseleccionar a dos' }).click();
   const removeDos = page.getByRole('button', { name: 'Eliminar a dos' });
   await removeDos.focus();
   await removeDos.press('Enter');
@@ -468,7 +481,91 @@ test('keeps a stable focus target while a replacement decodes', async ({
   });
 
   await expect(
-    page.getByRole('button', { name: 'Seleccionar a original' }),
+    page.getByRole('button', { name: 'Deseleccionar a original' }),
   ).toBeFocused();
   await expect(page.getByText('80 × 50 px · JPEG')).toBeVisible();
+});
+
+test('fills 24 positions with 24 rapid generic pastes without extra clicks', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+  await page.addInitScript(() => {
+    const original = window.createImageBitmap.bind(window);
+    window.createImageBitmap = ((
+      source: ImageBitmapSource,
+      options?: ImageBitmapOptions,
+    ) =>
+      new Promise<ImageBitmap>((resolve, reject) => {
+        setTimeout(() => {
+          original(source, options).then(resolve, reject);
+        }, 15);
+      })) as typeof window.createImageBitmap;
+  });
+
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Galería' }),
+  ).toBeVisible();
+  const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
+  const prevented = await page.evaluate(
+    ({ bytes }) => {
+      const results: boolean[] = [];
+
+      for (let index = 0; index < 24; index += 1) {
+        const transfer = new DataTransfer();
+        transfer.items.add(
+          new File([new Uint8Array(bytes)], 'image.png', {
+            type: 'image/png',
+          }),
+        );
+        const event = new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: transfer,
+        });
+        document.body.dispatchEvent(event);
+        results.push(event.defaultPrevented);
+      }
+
+      return results;
+    },
+    { bytes: Array.from(png) },
+  );
+
+  expect(prevented.every(Boolean)).toBe(true);
+  await expect(
+    page.getByText('Importación terminada: 24 añadidas.'),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '24');
+  await expect(page.getByText('24 de 24')).toBeVisible();
+  await expect(library(page).getByRole('listitem')).toHaveCount(24);
+  await expect(library(page).getByRole('heading', { level: 4 })).toHaveText(
+    Array.from({ length: 24 }, (_, index) => `Personaje ${24 - index}`),
+  );
+  await expect(
+    library(page).getByText(/^Seleccionado · posición \d+$/),
+  ).toHaveCount(24);
+  await expect(
+    library(page)
+      .getByRole('listitem')
+      .filter({
+        has: page.getByRole('heading', {
+          level: 4,
+          name: 'Personaje 1',
+          exact: true,
+        }),
+      })
+      .getByText('Seleccionado · posición 1', { exact: true }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
 });

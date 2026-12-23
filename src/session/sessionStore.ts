@@ -22,13 +22,14 @@ import {
 import {
   IMPORT_DECODE_MESSAGE,
   IMPORT_UNSUPPORTED_MESSAGE,
-  getCharacterName,
+  resolveImportCharacterName,
   validateImportCandidate,
 } from '../domain/importRules';
 import {
   SELECTION_LIMIT_MESSAGE,
   createMainSlots,
   deselectCharacterInSlots,
+  findFirstEmptySlot,
   getSelectedCount,
   isCharacterSelected,
   listCharactersNewestFirst,
@@ -112,6 +113,28 @@ function createDecodePool(limit: number): DecodePool {
 }
 
 const STALE_REPLACEMENT = Symbol('stale-replacement');
+
+type ImportTaskOutcome =
+  | { kind: 'success'; decoded: DecodedImage }
+  | { kind: 'failed'; error: string }
+  | { kind: 'stale' };
+
+interface ImportBatch {
+  remaining: number;
+  resolve: () => void;
+}
+
+interface QueuedImportTask {
+  itemId: string;
+  file: File;
+  epoch: number;
+  outcome: ImportTaskOutcome | null;
+  batch: ImportBatch;
+}
+
+function isActiveImportItem(item: ImportReportItem): boolean {
+  return item.status === 'queued' || item.status === 'processing';
+}
 
 export type ProjectExportResult =
   | {
@@ -233,6 +256,10 @@ export function createSessionStore(
     let persistInFlight: Promise<void> | null = null;
     let persistTimer: ReturnType<typeof setTimeout> | null = null;
     let hydratePromise: Promise<void> | null = null;
+    let sessionEpoch = 0;
+    let activeImportDecodes = 0;
+    const importCommitQueue: QueuedImportTask[] = [];
+    const pendingImportDecodes: QueuedImportTask[] = [];
     const knownAssets = new Map<string, { original: Blob; thumbnail: Blob }>();
     const decodePool = createDecodePool(DECODE_CONCURRENCY);
 
@@ -243,6 +270,206 @@ export function createSessionStore(
       const next = { ...record };
       delete next[key];
       return next;
+    }
+
+    function updateImportReportItem(
+      itemId: string,
+      update: Partial<ImportReportItem>,
+    ): void {
+      if (closed) {
+        return;
+      }
+
+      set((state) => ({
+        importReport: state.importReport.map((item) =>
+          item.id === itemId ? { ...item, ...update } : item,
+        ),
+      }));
+    }
+
+    function isCurrentImportTask(task: QueuedImportTask): boolean {
+      return !closed && task.epoch === sessionEpoch;
+    }
+
+    function settleImportTask(task: QueuedImportTask): void {
+      const outcome = task.outcome;
+
+      if (!outcome || outcome.kind === 'stale' || !isCurrentImportTask(task)) {
+        task.batch.remaining -= 1;
+
+        if (task.batch.remaining === 0) {
+          task.batch.resolve();
+        }
+        return;
+      }
+
+      if (outcome.kind === 'failed') {
+        updateImportReportItem(task.itemId, {
+          status: 'failed',
+          error: outcome.error,
+        });
+        task.batch.remaining -= 1;
+
+        if (task.batch.remaining === 0) {
+          task.batch.resolve();
+        }
+        return;
+      }
+
+      const current = get();
+      const imageId = dependencies.createId('image');
+      const characterId = dependencies.createId('character');
+      let thumbnailUrl: string;
+
+      try {
+        thumbnailUrl = dependencies.createThumbnailUrl(
+          outcome.decoded.thumbnail,
+        );
+      } catch {
+        updateImportReportItem(task.itemId, {
+          status: 'failed',
+          error: IMPORT_DECODE_MESSAGE,
+        });
+        task.batch.remaining -= 1;
+
+        if (task.batch.remaining === 0) {
+          task.batch.resolve();
+        }
+        return;
+      }
+
+      const image: ImageRecord = {
+        id: imageId,
+        fileName: task.file.name || 'Imagen sin nombre',
+        format: outcome.decoded.format,
+        width: outcome.decoded.width,
+        height: outcome.decoded.height,
+        original: task.file,
+        thumbnail: outcome.decoded.thumbnail,
+        thumbnailUrl,
+      };
+      const character: CharacterRecord = {
+        id: characterId,
+        imageId,
+        name: resolveImportCharacterName(
+          task.file.name,
+          Object.values(current.characters).map((entry) => entry.name),
+        ),
+        focalPoint: { x: 0.5, y: 0.5 },
+        zoom: 1,
+      };
+      const emptySlot = findFirstEmptySlot(current.slots);
+      const nextSlots = [...current.slots];
+      const placed = emptySlot !== -1;
+
+      if (placed) {
+        nextSlots[emptySlot] = characterId;
+      }
+
+      set({
+        images: { ...current.images, [imageId]: image },
+        characters: { ...current.characters, [characterId]: character },
+        slots: nextSlots,
+        activeCharacterId: placed ? characterId : current.activeCharacterId,
+        selectionNotice: placed ? null : current.selectionNotice,
+        importReport: current.importReport.map((item) =>
+          item.id === task.itemId
+            ? { ...item, status: 'imported', error: undefined }
+            : item,
+        ),
+      });
+      task.batch.remaining -= 1;
+
+      if (task.batch.remaining === 0) {
+        task.batch.resolve();
+      }
+    }
+
+    function flushImportCommits(): void {
+      while (importCommitQueue.length > 0) {
+        const task = importCommitQueue[0];
+
+        if (!task || task.outcome === null) {
+          return;
+        }
+
+        importCommitQueue.shift();
+        settleImportTask(task);
+      }
+    }
+
+    function startImportTask(task: QueuedImportTask): void {
+      activeImportDecodes += 1;
+      void decodePool
+        .run(async () => {
+          if (!isCurrentImportTask(task)) {
+            task.outcome = { kind: 'stale' };
+            return;
+          }
+
+          updateImportReportItem(task.itemId, { status: 'processing' });
+          const validationError = validateImportCandidate(task.file);
+
+          if (validationError) {
+            task.outcome = { kind: 'failed', error: validationError };
+            return;
+          }
+
+          try {
+            const decoded = await dependencies.decodeImage(task.file);
+
+            if (!isCurrentImportTask(task)) {
+              task.outcome = { kind: 'stale' };
+              return;
+            }
+
+            task.outcome = { kind: 'success', decoded };
+          } catch (error) {
+            if (!isCurrentImportTask(task)) {
+              task.outcome = { kind: 'stale' };
+              return;
+            }
+
+            task.outcome = {
+              kind: 'failed',
+              error:
+                error instanceof UnsupportedImageFormatError
+                  ? IMPORT_UNSUPPORTED_MESSAGE
+                  : IMPORT_DECODE_MESSAGE,
+            };
+          }
+        })
+        .catch(() => {
+          task.outcome = isCurrentImportTask(task)
+            ? { kind: 'failed', error: IMPORT_DECODE_MESSAGE }
+            : { kind: 'stale' };
+        })
+        .finally(() => {
+          activeImportDecodes -= 1;
+          flushImportCommits();
+          pumpImportDecodeQueue();
+        });
+    }
+
+    function pumpImportDecodeQueue(): void {
+      while (
+        activeImportDecodes < DECODE_CONCURRENCY &&
+        pendingImportDecodes.length > 0
+      ) {
+        const task = pendingImportDecodes.shift();
+
+        if (!task) {
+          return;
+        }
+
+        if (!isCurrentImportTask(task)) {
+          task.outcome = { kind: 'stale' };
+          flushImportCommits();
+          continue;
+        }
+
+        startImportTask(task);
+      }
     }
 
     function failReplacement(
@@ -642,6 +869,7 @@ export function createSessionStore(
           knownAssets.clear();
           suppressPersistence = true;
           hydrated = true;
+          sessionEpoch += 1;
           set({
             sessionHydrated: true,
             draftStatus: 'idle',
@@ -690,6 +918,7 @@ export function createSessionStore(
 
         suppressPersistence = true;
         hydrated = true;
+        sessionEpoch += 1;
         set({
           images: restored.images,
           characters,
@@ -770,6 +999,7 @@ export function createSessionStore(
       knownAssets.clear();
       persistedVersion = relevantVersion;
       hydrated = true;
+      sessionEpoch += 1;
       set({
         images: {},
         characters: {},
@@ -1106,6 +1336,7 @@ export function createSessionStore(
 
         const current = get();
         const previousImages = current.images;
+        sessionEpoch += 1;
 
         set({
           images: nextImages,
@@ -1136,134 +1367,62 @@ export function createSessionStore(
         };
       },
 
-      async importFiles(files) {
+      importFiles(files) {
         if (closed) {
-          return;
+          return Promise.resolve();
         }
 
         const inputFiles = Array.from(files);
 
-        if (
-          inputFiles.length === 0 ||
-          get().importReport.some(
-            (item) => item.status === 'queued' || item.status === 'processing',
-          )
-        ) {
-          return;
+        if (inputFiles.length === 0) {
+          return Promise.resolve();
         }
 
-        const reportItems: ImportReportItem[] = inputFiles.map((file) => ({
-          id: dependencies.createId('import'),
-          fileName: file.name || 'Archivo sin nombre',
-          status: 'queued',
-        }));
+        const epoch = sessionEpoch;
+        let resolveBatch!: () => void;
+        const batchPromise = new Promise<void>((resolve) => {
+          resolveBatch = resolve;
+        });
+        const batch: ImportBatch = {
+          remaining: inputFiles.length,
+          resolve: resolveBatch,
+        };
+        const reportItems: ImportReportItem[] = [];
+        const tasks: QueuedImportTask[] = [];
 
-        set({ importReport: reportItems });
-
-        let nextIndex = 0;
-
-        function updateReportItem(
-          itemId: string,
-          update: Partial<ImportReportItem>,
-        ): void {
-          if (closed) {
-            return;
-          }
-
-          set((state) => ({
-            importReport: state.importReport.map((item) =>
-              item.id === itemId ? { ...item, ...update } : item,
-            ),
-          }));
+        for (const file of inputFiles) {
+          const itemId = dependencies.createId('import');
+          reportItems.push({
+            id: itemId,
+            fileName: file.name || 'Archivo sin nombre',
+            status: 'queued',
+          });
+          tasks.push({
+            itemId,
+            file,
+            epoch,
+            outcome: null,
+            batch,
+          });
         }
 
-        async function processFile(file: File, item: ImportReportItem) {
-          if (closed) {
-            return;
-          }
+        const current = get();
+        const hasActiveImport = current.importReport.some(isActiveImportItem);
 
-          updateReportItem(item.id, { status: 'processing' });
+        set({
+          importReport: hasActiveImport
+            ? [...current.importReport, ...reportItems]
+            : reportItems,
+        });
 
-          const validationError = validateImportCandidate(file);
-
-          if (validationError) {
-            updateReportItem(item.id, {
-              status: 'failed',
-              error: validationError,
-            });
-            return;
-          }
-
-          let decoded: DecodedImage;
-
-          try {
-            decoded = await decodePool.run(() =>
-              dependencies.decodeImage(file),
-            );
-          } catch (error) {
-            updateReportItem(item.id, {
-              status: 'failed',
-              error:
-                error instanceof UnsupportedImageFormatError
-                  ? IMPORT_UNSUPPORTED_MESSAGE
-                  : IMPORT_DECODE_MESSAGE,
-            });
-            return;
-          }
-
-          if (closed) {
-            return;
-          }
-
-          const imageId = dependencies.createId('image');
-          const characterId = dependencies.createId('character');
-          const thumbnailUrl = dependencies.createThumbnailUrl(
-            decoded.thumbnail,
-          );
-          const image: ImageRecord = {
-            id: imageId,
-            fileName: file.name || 'Imagen sin nombre',
-            format: decoded.format,
-            width: decoded.width,
-            height: decoded.height,
-            original: file,
-            thumbnail: decoded.thumbnail,
-            thumbnailUrl,
-          };
-          const character: CharacterRecord = {
-            id: characterId,
-            imageId,
-            name: getCharacterName(file.name),
-            focalPoint: { x: 0.5, y: 0.5 },
-            zoom: 1,
-          };
-
-          set((state) => ({
-            images: { ...state.images, [imageId]: image },
-            characters: { ...state.characters, [characterId]: character },
-            importReport: state.importReport.map((reportItem) =>
-              reportItem.id === item.id
-                ? { ...reportItem, status: 'imported', error: undefined }
-                : reportItem,
-            ),
-          }));
+        for (const task of tasks) {
+          importCommitQueue.push(task);
+          pendingImportDecodes.push(task);
         }
 
-        async function worker() {
-          while (!closed && nextIndex < inputFiles.length) {
-            const index = nextIndex;
-            nextIndex += 1;
-            const file = inputFiles[index];
-            const item = reportItems[index];
+        pumpImportDecodeQueue();
 
-            if (file && item) {
-              await processFile(file, item);
-            }
-          }
-        }
-
-        const workerCount = Math.min(DECODE_CONCURRENCY, inputFiles.length);
-        await Promise.all(Array.from({ length: workerCount }, () => worker()));
+        return batchPromise;
       },
 
       selectCharacter(characterId) {
@@ -1575,6 +1734,7 @@ export function createSessionStore(
         closed = true;
         cancelScheduledPersist();
         persistenceEpoch += 1;
+        sessionEpoch += 1;
 
         const current = get();
 

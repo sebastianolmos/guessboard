@@ -78,7 +78,6 @@ test('frames both previews and the navigation thumbnail with immediate persisten
   await expect(
     page.getByRole('heading', { level: 4, name: 'foto' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Seleccionar a foto' }).click();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
     .getByRole('button', { name: 'Editor' })
@@ -296,7 +295,6 @@ test('zooms out below unit with a white background across previews, thumbnail an
   await expect(
     page.getByRole('heading', { level: 4, name: 'foto' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Seleccionar a foto' }).click();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
     .getByRole('button', { name: 'Editor' })
@@ -434,7 +432,6 @@ test('warns about low resolution without a confirmation step', async ({
   await expect(
     page.getByRole('heading', { level: 4, name: 'pequena' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Seleccionar a pequena' }).click();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
     .getByRole('button', { name: 'Editor' })

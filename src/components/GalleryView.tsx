@@ -9,12 +9,14 @@ import {
 } from 'react';
 import styles from '../App.module.css';
 import {
+  PASTED_URL_MESSAGE,
   clipboardContainsImage,
   getClipboardReadPermission,
   getPastedImageFiles,
   isClipboardPermissionError,
   isClipboardReadSupported,
   isEditablePasteTarget,
+  isPastedUrlOnly,
   readClipboardImageFiles,
   type ClipboardReadPermission,
 } from '../browser/clipboard';
@@ -102,7 +104,6 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
     clipboardReadSupported &&
     clipboardAccess !== 'checking' &&
     clipboardAccess !== 'denied' &&
-    !isImporting &&
     !isReadingClipboard &&
     (clipboardAccess !== 'granted' || clipboardHasImage);
   const processedCount = importReport.filter(
@@ -263,13 +264,17 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
 
   useEffect(() => {
     function handlePaste(event: ClipboardEvent) {
-      if (isImporting || isEditablePasteTarget(event.target)) {
+      if (isEditablePasteTarget(event.target)) {
         return;
       }
 
       const files = getPastedImageFiles(event.clipboardData);
 
       if (files.length === 0) {
+        if (isPastedUrlOnly(event.clipboardData)) {
+          event.preventDefault();
+          setClipboardNotice(PASTED_URL_MESSAGE);
+        }
         return;
       }
 
@@ -281,7 +286,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
     window.addEventListener('paste', handlePaste);
 
     return () => window.removeEventListener('paste', handlePaste);
-  }, [isImporting, importFiles]);
+  }, [importFiles]);
 
   async function handleClipboardPaste() {
     if (!canPasteFromClipboard) {
@@ -328,10 +333,6 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setIsDragging(false);
-
-    if (isImporting) {
-      return;
-    }
 
     const files = Array.from(event.dataTransfer.files);
 
@@ -476,17 +477,13 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
         }`}
         role="group"
         aria-labelledby="import-heading"
-        aria-disabled={isImporting}
         onDragEnter={(event) => {
           event.preventDefault();
-
-          if (!isImporting) {
-            setIsDragging(true);
-          }
+          setIsDragging(true);
         }}
         onDragOver={(event) => {
           event.preventDefault();
-          event.dataTransfer.dropEffect = isImporting ? 'none' : 'copy';
+          event.dataTransfer.dropEffect = 'copy';
         }}
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node)) {
@@ -501,25 +498,19 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
           </h3>
           <p className={styles.sectionText}>
             Selecciona una o varias imágenes JPEG, PNG, WebP, AVIF, GIF o BMP,
-            arrástralas a esta zona o pégalas con Ctrl+V. Las imágenes que
-            superen las 24 seleccionadas se quedarán en tu biblioteca sin
-            seleccionar.
+            arrástralas a esta zona o pégalas con Ctrl+V. Cada imagen nueva
+            ocupa la primera posición libre; las que superen las 24 se quedarán
+            en tu biblioteca sin seleccionar.
           </p>
         </div>
         <div className={styles.dropzoneActions}>
-          <label
-            className={`${styles.primaryButton} ${
-              isImporting ? styles.buttonDisabled : ''
-            }`}
-            aria-disabled={isImporting}
-          >
-            {isImporting ? 'Procesando imágenes…' : 'Elegir imágenes'}
+          <label className={styles.primaryButton}>
+            Elegir imágenes
             <input
               type="file"
               className={styles.visuallyHidden}
               accept={ACCEPTED_IMAGE_TYPES}
               multiple
-              disabled={isImporting}
               onChange={handleFileInput}
             />
           </label>

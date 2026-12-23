@@ -7,7 +7,15 @@ export interface ClipboardFileItem {
 export interface ClipboardDataLike {
   items?: ArrayLike<ClipboardFileItem> | null;
   files?: ArrayLike<File> | null;
+  getData?: (format: string) => string;
 }
+
+export const PASTED_URL_MESSAGE =
+  'Copiaste un enlace. Haz clic derecho sobre la imagen y elige «Copiar imagen».';
+
+const PASTED_URL_PATTERN = /^(?:https?:\/\/|www\.)\S+$/i;
+const HTML_URL_REFERENCE_PATTERN =
+  /<(?:a|img)\b[^>]*\b(?:href|src)\s*=\s*(?:"|')?(?:https?:\/\/|www\.)/i;
 
 export interface ClipboardReaderItem {
   types: readonly string[];
@@ -273,6 +281,54 @@ export function isClipboardPermissionError(error: unknown): boolean {
 
   const name = (error as { name?: unknown }).name;
   return name === 'NotAllowedError' || name === 'SecurityError';
+}
+
+function readClipboardDataText(
+  clipboardData: ClipboardDataLike,
+  format: string,
+): string {
+  if (typeof clipboardData.getData !== 'function') {
+    return '';
+  }
+
+  try {
+    return clipboardData.getData(format) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function isPastedUrlOnly(
+  clipboardData: ClipboardDataLike | null | undefined,
+): boolean {
+  if (!clipboardData || typeof clipboardData.getData !== 'function') {
+    return false;
+  }
+
+  const uriList = readClipboardDataText(clipboardData, 'text/uri-list');
+
+  if (
+    uriList
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .some(
+        (line) =>
+          line.length > 0 &&
+          !line.startsWith('#') &&
+          PASTED_URL_PATTERN.test(line),
+      )
+  ) {
+    return true;
+  }
+
+  const plainText = readClipboardDataText(clipboardData, 'text/plain').trim();
+
+  if (PASTED_URL_PATTERN.test(plainText)) {
+    return true;
+  }
+
+  const html = readClipboardDataText(clipboardData, 'text/html').trim();
+  return html.length > 0 && HTML_URL_REFERENCE_PATTERN.test(html);
 }
 
 export function isEditablePasteTarget(target: EventTarget | null): boolean {

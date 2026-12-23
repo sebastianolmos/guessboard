@@ -71,9 +71,6 @@ test('edits and preserves full names with fit feedback across navigation', async
 
   await page.goto('/');
   await importImages(page, ['ana', 'bruno', 'carla']);
-  await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a carla' }).click();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
     .getByRole('button', { name: 'Editor' })
@@ -200,7 +197,8 @@ test('jumps through a partial selected list with previous and next', async ({
 }) => {
   await page.goto('/');
   await importImages(page, ['uno', 'dos', 'tres']);
-  await page.getByRole('button', { name: 'Seleccionar a uno' }).click();
+  await page.getByRole('button', { name: 'Deseleccionar a tres' }).click();
+  await page.getByRole('button', { name: 'Deseleccionar a dos' }).click();
   await page.getByRole('button', { name: 'Seleccionar a dos' }).click();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })

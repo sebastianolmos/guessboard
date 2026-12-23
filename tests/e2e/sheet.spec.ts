@@ -106,9 +106,6 @@ test('renders both sheet sides and reflects name and framing edits', async ({
 
   await page.goto('/');
   await importImages(page, ['ana', 'bruno', 'carla']);
-  await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a carla' }).click();
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Lámina' }),
@@ -272,9 +269,6 @@ test('scales the sheet preview uniformly at desktop and tablet sizes', async ({
 }) => {
   await page.goto('/');
   await importImages(page, ['ana', 'bruno', 'carla']);
-  await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a carla' }).click();
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
 
   const sheet = page.getByTestId('sheet-preview');

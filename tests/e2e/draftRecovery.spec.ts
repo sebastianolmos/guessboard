@@ -96,10 +96,6 @@ test('autosaves locally, restores after reload and can discard the draft', async
     page.getByText('Importación terminada: 24 añadidas.'),
   ).toBeVisible({ timeout: 30_000 });
 
-  for (const name of names) {
-    await page.getByRole('button', { name: `Seleccionar a ${name}` }).click();
-  }
-
   await navigation(page).getByRole('button', { name: 'Editor' }).click();
   await page.getByRole('button', { name: 'Posición 1: P01' }).click();
   await page.getByLabel('Nombre completo').fill('José Peña');
@@ -211,7 +207,6 @@ test('works in memory with a clear warning when browser draft storage is unavail
   });
   await page.goto('/');
   await importImages(page, [{ name: 'foto', color: '#16a34a' }]);
-  await page.getByRole('button', { name: 'Seleccionar a foto' }).click();
 
   await expect(
     page.getByText(
@@ -220,5 +215,48 @@ test('works in memory with a clear warning when browser draft storage is unavail
   ).toBeVisible();
   await expect(
     page.getByRole('heading', { level: 4, name: 'foto' }),
+  ).toBeVisible();
+});
+
+test('restores generic names and holes across reload without renaming or filling them', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  const png = await createCanvasImage(page, 600, 400, '#16a34a');
+  await page.locator('input[type="file"][multiple]').setInputFiles(
+    Array.from({ length: 3 }, () => ({
+      name: 'image.png',
+      mimeType: 'image/png',
+      buffer: png,
+    })),
+  );
+  await expect(
+    page.getByText('Importación terminada: 3 añadidas.'),
+  ).toBeVisible({ timeout: 30_000 });
+
+  const library = page.getByRole('list', { name: 'Biblioteca de imágenes' });
+  const card = (name: string) =>
+    library.getByRole('listitem').filter({
+      has: page.getByRole('heading', { level: 4, name, exact: true }),
+    });
+
+  await page
+    .getByRole('button', { name: 'Deseleccionar a Personaje 2' })
+    .click();
+  await expect(
+    page.getByText('Borrador guardado en este dispositivo.'),
+  ).toBeVisible({ timeout: 10_000 });
+
+  await page.reload();
+  await expect(
+    page.getByText('Sesión recuperada de este dispositivo.'),
+  ).toBeVisible();
+  await expect(
+    card('Personaje 1').getByText('Seleccionado · posición 1'),
+  ).toBeVisible();
+  await expect(card('Personaje 2').getByText('Sin seleccionar')).toBeVisible();
+  await expect(
+    card('Personaje 3').getByText('Seleccionado · posición 3'),
   ).toBeVisible();
 });

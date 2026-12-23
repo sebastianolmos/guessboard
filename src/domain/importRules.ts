@@ -1,8 +1,13 @@
+import { evaluateNameFit, normalizeNameForLabel } from './nameFit';
+
 export const IMPORT_UNSUPPORTED_MESSAGE =
   'Formato no compatible. Usa una imagen JPEG, PNG, WebP, AVIF, GIF o BMP.';
 export const IMPORT_EMPTY_MESSAGE = 'El archivo está vacío.';
 export const IMPORT_DECODE_MESSAGE =
   'No se pudo leer la imagen. Comprueba que sea un archivo de imagen válido.';
+
+export const GENERATED_CHARACTER_NAME_PREFIX = 'Personaje ';
+export const FALLBACK_CHARACTER_NAME = 'Sin nombre';
 
 const ALLOWED_EXTENSIONS = [
   '.jpg',
@@ -59,13 +64,84 @@ export function getCharacterName(fileName: string): string {
   const lastDot = trimmed.lastIndexOf('.');
 
   if (lastDot === 0) {
-    return 'Sin nombre';
+    return FALLBACK_CHARACTER_NAME;
   }
 
   if (lastDot < 0) {
-    return trimmed || 'Sin nombre';
+    return trimmed || FALLBACK_CHARACTER_NAME;
   }
 
   const withoutExtension = trimmed.slice(0, lastDot).trim();
-  return withoutExtension || 'Sin nombre';
+  return withoutExtension || FALLBACK_CHARACTER_NAME;
+}
+
+const GENERIC_SOURCE_NAME_PATTERNS: readonly RegExp[] = [
+  /^image(?:[ _-]*\(?\d+\)?)?$/i,
+  /^imagen(?: pegada)?(?:[ _-]*\(?\d+\)?)?$/i,
+  /^\d+$/,
+  /^(?:img|dsc|dscn|dscf|dcim|cimg|gopr|mvimg)[ _-]*\d+$/i,
+  /^pxl[ _-]*\d+(?:[ _-]+\d+)*$/i,
+  /^_mg[ _-]*\d+$/i,
+];
+
+/**
+ * Detects source names that carry no useful identity for a character. The
+ * check is deliberately conservative for meaningful names and only catches
+ * missing names, generic camera/clipboard names, numeric names and names that
+ * cannot be printed in the labels.
+ */
+export function isGenericCharacterName(name: string): boolean {
+  const normalized = normalizeNameForLabel(name);
+
+  if (
+    normalized.length === 0 ||
+    normalized.toLowerCase() === FALLBACK_CHARACTER_NAME.toLowerCase()
+  ) {
+    return true;
+  }
+
+  if (
+    GENERIC_SOURCE_NAME_PATTERNS.some((pattern) => pattern.test(normalized))
+  ) {
+    return true;
+  }
+
+  return !evaluateNameFit(normalized).ready;
+}
+
+function normalizeNameKey(name: string): string {
+  return normalizeNameForLabel(name).toLowerCase();
+}
+
+/**
+ * Keeps meaningful file names and gives generic sources the next unused
+ * "Personaje N" name across the current characters, including extras.
+ */
+export function resolveImportCharacterName(
+  fileName: string,
+  existingNames: Iterable<string>,
+): string {
+  const baseName = getCharacterName(fileName);
+
+  if (!isGenericCharacterName(baseName)) {
+    return baseName;
+  }
+
+  const usedNames = new Set<string>();
+
+  for (const existingName of existingNames) {
+    usedNames.add(normalizeNameKey(existingName));
+  }
+
+  let number = 1;
+
+  while (
+    usedNames.has(
+      normalizeNameKey(`${GENERATED_CHARACTER_NAME_PREFIX}${number}`),
+    )
+  ) {
+    number += 1;
+  }
+
+  return `${GENERATED_CHARACTER_NAME_PREFIX}${number}`;
 }

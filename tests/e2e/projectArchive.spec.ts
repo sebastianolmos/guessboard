@@ -96,10 +96,6 @@ test('saves and reopens a named local project with all session state and draft s
     page.getByText('Importación terminada: 25 añadidas.'),
   ).toBeVisible({ timeout: 30_000 });
 
-  for (const name of names.slice(0, 24)) {
-    await page.getByRole('button', { name: `Seleccionar a ${name}` }).click();
-  }
-
   await navigation(page).getByRole('button', { name: 'Editor' }).click();
   await page.getByRole('button', { name: 'Posición 1: P01' }).click();
   await page.getByLabel('Nombre completo').fill('José Peña');
@@ -317,7 +313,6 @@ test('rejects malformed, incompatible and oversized project files without losing
   await expect(page.getByText('Importación terminada: 1 añadida.')).toBeVisible(
     { timeout: 30_000 },
   );
-  await page.getByRole('button', { name: 'Seleccionar a Ana' }).click();
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
   await page.getByLabel('Título de la lámina').fill('Trabajo actual');
 

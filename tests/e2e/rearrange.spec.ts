@@ -102,8 +102,6 @@ test('drags occupied and empty positions consistently on both sides and cancels 
 
   await page.goto('/');
   await importImages(page, ['ana', 'bruno']);
-  await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
 
   const firstId = await mainCell(page, 0).getAttribute('data-character-id');
@@ -223,8 +221,6 @@ test('selects and swaps with the keyboard without scrolling or losing focus', as
 }) => {
   await page.goto('/');
   await importImages(page, ['ana', 'bruno']);
-  await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
 
   const firstId = await mainCell(page, 0).getAttribute('data-character-id');
@@ -288,8 +284,6 @@ test.describe('sheet rearrangement with touch enabled', () => {
   }) => {
     await page.goto('/');
     await importImages(page, ['ana', 'bruno']);
-    await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
-    await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
     await navigation(page).getByRole('button', { name: 'Lámina' }).click();
 
     const firstId = await mainCell(page, 0).getAttribute('data-character-id');

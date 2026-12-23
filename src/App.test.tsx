@@ -139,6 +139,7 @@ interface PasteEntry {
   kind: 'file' | 'string';
   type: string;
   file?: File;
+  text?: string;
 }
 
 function createClipboardData(
@@ -151,7 +152,15 @@ function createClipboardData(
     getAsFile: () => (entry.kind === 'file' ? (entry.file ?? null) : null),
   }));
 
-  return { items, files: fallbackFiles };
+  return {
+    items,
+    files: fallbackFiles,
+    getData: (format: string) =>
+      entries
+        .filter((entry) => entry.kind === 'string' && entry.type === format)
+        .map((entry) => entry.text ?? '')
+        .join(''),
+  };
 }
 
 function dispatchPaste(
@@ -334,11 +343,14 @@ describe('Gallery imports', () => {
     ).toHaveAttribute('src', 'blob:thumbnail-1');
     expect(screen.getByText('640 × 480 px · JPEG')).toBeInTheDocument();
     expect(
-      within(cardFor('foto')).getByText('Sin seleccionar'),
+      within(cardFor('foto')).getByText('Seleccionado · posición 1'),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Seleccionar a foto' }),
+      screen.getByRole('button', { name: 'Deseleccionar a foto' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '1');
   });
 
   it('accepts dropped files and reports individual failures', async () => {
@@ -417,30 +429,101 @@ describe('Gallery imports', () => {
     expect(
       screen.getByText('Importación terminada: 1 añadida.'),
     ).toBeInTheDocument();
+    expect(
+      within(cardFor('pegada')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
   });
 
-  it('rejects text, HTML and URL pastes without importing or fetching', async () => {
+  it('fills 24 positions with 24 rapid generic pastes without extra clicks', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    act(() => {
+      for (let index = 0; index < 24; index += 1) {
+        dispatchPaste(
+          window,
+          createClipboardData([
+            {
+              kind: 'file',
+              type: 'image/png',
+              file: makeFile('image.png', 'image/png'),
+            },
+          ]),
+        );
+      }
+    });
+
+    expect(
+      await screen.findByText('Importación terminada: 24 añadidas.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '24');
+    expect(
+      screen
+        .getAllByRole('heading', { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual(
+      Array.from({ length: 24 }, (_, index) => `Personaje ${24 - index}`),
+    );
+
+    for (let number = 1; number <= 24; number += 1) {
+      expect(
+        within(cardFor(`Personaje ${number}`)).getByText(
+          `Seleccionado · posición ${number}`,
+        ),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it('rejects URL-only pastes locally with guidance and ignores plain text without importing or fetching', async () => {
     const harness = createAppHarness();
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
     renderApp(harness);
 
     try {
-      for (const type of ['text/plain', 'text/html', 'text/uri-list']) {
+      for (const entry of [
+        {
+          kind: 'string' as const,
+          type: 'text/uri-list',
+          text: 'https://example.invalid/url.png',
+        },
+        {
+          kind: 'string' as const,
+          type: 'text/plain',
+          text: 'https://example.invalid/url2.png',
+        },
+        {
+          kind: 'string' as const,
+          type: 'text/html',
+          text: '<a href="https://example.invalid/url3.png">imagen</a>',
+        },
+      ]) {
         let event!: Event;
         act(() => {
-          event = dispatchPaste(
-            window,
-            createClipboardData([
-              {
-                kind: 'string',
-                type,
-              },
-            ]),
-          );
+          event = dispatchPaste(window, createClipboardData([entry]));
         });
-        expect(event.defaultPrevented).toBe(false);
+        expect(event.defaultPrevented).toBe(true);
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'Copiaste un enlace. Haz clic derecho sobre la imagen y elige «Copiar imagen».',
+        );
       }
+
+      let plainTextEvent!: Event;
+      act(() => {
+        plainTextEvent = dispatchPaste(
+          window,
+          createClipboardData([
+            {
+              kind: 'string',
+              type: 'text/plain',
+              text: 'solo texto',
+            },
+          ]),
+        );
+      });
+      expect(plainTextEvent.defaultPrevented).toBe(false);
 
       expect(harness.decodeImage).not.toHaveBeenCalled();
       expect(fetchSpy).not.toHaveBeenCalled();
@@ -521,18 +604,23 @@ describe('Gallery imports', () => {
       await screen.findByText('Importación terminada: 26 añadidas.'),
     ).toBeInTheDocument();
 
-    for (let index = 1; index <= 24; index += 1) {
-      const name = `personaje-${String(index).padStart(2, '0')}`;
-      fireEvent.click(
-        screen.getByRole('button', { name: `Seleccionar a ${name}` }),
-      );
-    }
-
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '24');
     expect(
       screen.getByText(/Has alcanzado el límite de 24/),
+    ).toBeInTheDocument();
+    expect(
+      within(cardFor('personaje-25')).getByText('Sin seleccionar'),
+    ).toBeInTheDocument();
+    expect(
+      within(cardFor('personaje-26')).getByText('Sin seleccionar'),
+    ).toBeInTheDocument();
+    expect(
+      within(cardFor('personaje-01')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
+    expect(
+      within(cardFor('personaje-24')).getByText('Seleccionado · posición 24'),
     ).toBeInTheDocument();
 
     fireEvent.click(
@@ -616,19 +704,14 @@ describe('Gallery order and bulk selection', () => {
       name: 'Deseleccionar todos',
     });
 
-    expect(selectAll).toBeEnabled();
-    expect(deselectAll).toBeDisabled();
-
-    fireEvent.click(selectAll);
-
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '2');
     expect(
-      within(cardFor('segunda')).getByText('Seleccionado · posición 1'),
+      within(cardFor('primera')).getByText('Seleccionado · posición 1'),
     ).toBeInTheDocument();
     expect(
-      within(cardFor('primera')).getByText('Seleccionado · posición 2'),
+      within(cardFor('segunda')).getByText('Seleccionado · posición 2'),
     ).toBeInTheDocument();
     expect(selectAll).toBeDisabled();
     expect(deselectAll).toBeEnabled();
@@ -646,6 +729,20 @@ describe('Gallery order and bulk selection', () => {
     ).toBeInTheDocument();
     expect(selectAll).toBeEnabled();
     expect(deselectAll).toBeDisabled();
+
+    fireEvent.click(selectAll);
+
+    expect(
+      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
+    ).toHaveAttribute('aria-valuenow', '2');
+    expect(
+      within(cardFor('segunda')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
+    expect(
+      within(cardFor('primera')).getByText('Seleccionado · posición 2'),
+    ).toBeInTheDocument();
+    expect(selectAll).toBeDisabled();
+    expect(deselectAll).toBeEnabled();
   });
 });
 
@@ -684,10 +781,13 @@ describe('Gallery clipboard button', () => {
       expect(
         await screen.findByRole('heading', {
           level: 4,
-          name: 'Imagen pegada',
+          name: 'Personaje 1',
         }),
       ).toBeInTheDocument();
       expect(screen.getByText('30 × 20 px · PNG')).toBeInTheDocument();
+      expect(
+        within(cardFor('Personaje 1')).getByText('Seleccionado · posición 1'),
+      ).toBeInTheDocument();
       expect(getType).toHaveBeenCalledWith('image/png');
       expect(harness.decodeImage).toHaveBeenCalledTimes(1);
     } finally {
@@ -801,9 +901,9 @@ describe('Gallery replacement, navigation and removal', () => {
       target: { files: [makeFile('original.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'original' });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Seleccionar a original' }),
-    );
+    expect(
+      within(cardFor('original')).getByText('Seleccionado · posición 1'),
+    ).toBeInTheDocument();
 
     const replaceInput = screen.getByLabelText('Reemplazar imagen de original');
     harness.decodeImage.mockRejectedValueOnce(new Error('Bad replacement.'));
@@ -872,7 +972,12 @@ describe('Gallery replacement, navigation and removal', () => {
       target: { files: [makeFile('uno.jpg'), makeFile('dos.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'uno' });
-    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a uno' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deseleccionar a dos' }),
+    );
+    expect(
+      within(cardFor('dos')).getByText('Sin seleccionar'),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar a dos' }));
     expect(
@@ -945,6 +1050,9 @@ describe('Gallery replacement, navigation and removal', () => {
     expect(window.dispatchEvent(dirtyEvent)).toBe(false);
     expect(dirtyEvent.defaultPrevented).toBe(true);
 
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deseleccionar a foto' }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar a foto' }));
     await screen.findByText('Tu galería está vacía');
 
@@ -987,9 +1095,6 @@ describe('Editor framing', () => {
       target: { files: [makeFile(`${name}.jpg`)] },
     });
     await screen.findByRole('heading', { level: 4, name });
-    fireEvent.click(
-      screen.getByRole('button', { name: `Seleccionar a ${name}` }),
-    );
     fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
     await screen.findByRole('heading', { level: 2, name: 'Editor' });
     return harness;
@@ -1290,12 +1395,6 @@ describe('Editor names, navigation and readiness', () => {
       await screen.findByRole('heading', { level: 4, name });
     }
 
-    for (const name of names) {
-      fireEvent.click(
-        screen.getByRole('button', { name: `Seleccionar a ${name}` }),
-      );
-    }
-
     fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
     await screen.findByRole('heading', { level: 2, name: 'Editor' });
 
@@ -1476,7 +1575,12 @@ describe('Editor names, navigation and readiness', () => {
       await screen.findByRole('heading', { level: 4, name });
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a uno' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deseleccionar a tres' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deseleccionar a dos' }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a dos' }));
     fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
     await screen.findByRole('heading', { level: 2, name: 'Editor' });
@@ -1523,12 +1627,6 @@ describe('Sheet preview', () => {
 
     for (const name of names) {
       await screen.findByRole('heading', { level: 4, name });
-    }
-
-    for (const name of names) {
-      fireEvent.click(
-        screen.getByRole('button', { name: `Seleccionar a ${name}` }),
-      );
     }
 
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
@@ -1825,12 +1923,6 @@ describe('Sheet rearrangement', () => {
 
     for (const name of names) {
       await screen.findByRole('heading', { level: 4, name });
-    }
-
-    for (const name of names) {
-      fireEvent.click(
-        screen.getByRole('button', { name: `Seleccionar a ${name}` }),
-      );
     }
 
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
@@ -2138,10 +2230,7 @@ describe('Sheet final export', () => {
     (_, index) => `P${String(index + 1).padStart(2, '0')}`,
   );
 
-  async function importNamesAndOpenSheet(
-    names: readonly string[],
-    selectAll = false,
-  ) {
+  async function importNamesAndOpenSheet(names: readonly string[]) {
     const harness = createAppHarness();
     renderApp(harness);
     fireEvent.change(getImportInput(), {
@@ -2154,18 +2243,6 @@ describe('Sheet final export', () => {
         names.length === 1 ? 'añadida' : 'añadidas'
       }.`,
     );
-
-    if (selectAll) {
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Seleccionar todos' }),
-      );
-    } else {
-      for (const name of names) {
-        fireEvent.click(
-          screen.getByRole('button', { name: `Seleccionar a ${name}` }),
-        );
-      }
-    }
 
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
     await screen.findByRole('heading', { level: 2, name: 'Lámina' });
@@ -2197,7 +2274,7 @@ describe('Sheet final export', () => {
   }, 30_000);
 
   it('links blocked names to the character editor and enables export after fixing them', async () => {
-    const harness = await importNamesAndOpenSheet(readyNames, true);
+    const harness = await importNamesAndOpenSheet(readyNames);
     const blockedCharacterId = harness.store.getState().slots[0]!;
     const longName = 'Alejandra Maximiliana de la Fuente';
 
@@ -2229,7 +2306,7 @@ describe('Sheet final export', () => {
   it('downloads the complete sheet with optional cut marks and keeps the visible side', async () => {
     const deferred = createDeferred<Uint8Array>();
     mockedCreateSheetPdf.mockReturnValue(deferred.promise);
-    const harness = await importNamesAndOpenSheet(readyNames, true);
+    const harness = await importNamesAndOpenSheet(readyNames);
     const pdfBytes = new Uint8Array([37, 80, 68, 70]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
@@ -2294,7 +2371,7 @@ describe('Sheet final export', () => {
     mockedCreateSheetPdf
       .mockRejectedValueOnce(new Error('render failed'))
       .mockResolvedValueOnce(pdfBytes);
-    const harness = await importNamesAndOpenSheet(readyNames, true);
+    const harness = await importNamesAndOpenSheet(readyNames);
     const snapshotSlots = [...harness.store.getState().slots];
     const snapshotCharacters = { ...harness.store.getState().characters };
 
@@ -2330,7 +2407,7 @@ describe('Sheet final export', () => {
   }, 30_000);
 
   it('shows title bar and side-colored grids by default and toggles them from the collapsible options', async () => {
-    await importNamesAndOpenSheet(readyNames, true);
+    await importNamesAndOpenSheet(readyNames);
     const sheet = screen.getByTestId('sheet-preview');
 
     expect(
@@ -2412,7 +2489,7 @@ describe('Sheet final export', () => {
   }, 30_000);
 
   it('edits and validates the sheet title and sends it to the final export', async () => {
-    await importNamesAndOpenSheet(readyNames, true);
+    await importNamesAndOpenSheet(readyNames);
     const pdfBytes = new Uint8Array([37, 80, 68, 70]);
     mockedCreateSheetPdf.mockResolvedValue(pdfBytes);
     const titleInput = screen.getByLabelText('Título de la lámina');
@@ -2527,7 +2604,6 @@ describe('Session draft recovery', () => {
       target: { files: [makeFile('foto.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'foto' });
-    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a foto' }));
     const characterId = first.store.getState().slots[0]!;
     act(() => {
       first.store.getState().setCharacterName(characterId, 'José Peña');
@@ -2607,7 +2683,6 @@ describe('Session draft recovery', () => {
       target: { files: [makeFile('foto.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'foto' });
-    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a foto' }));
     const characterId = harness.store.getState().slots[0]!;
     act(() => {
       harness.store.getState().setCharacterName(characterId, 'Ana');
@@ -2649,7 +2724,6 @@ describe('Session draft recovery', () => {
       target: { files: [makeFile('foto.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'foto' });
-    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a foto' }));
     const characterId = harness.store.getState().slots[0]!;
     act(() => {
       harness.store.getState().setCharacterName(characterId, 'Ana');
@@ -2698,6 +2772,9 @@ describe('Gallery keyboard focus', () => {
       target: { files: [makeFile('uno.jpg'), makeFile('dos.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'uno' });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deseleccionar a uno' }),
+    );
 
     const removeUno = screen.getByRole('button', { name: 'Eliminar a uno' });
     removeUno.focus();
@@ -2720,6 +2797,9 @@ describe('Gallery keyboard focus', () => {
       target: { files: [makeFile('uno.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'uno' });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deseleccionar a uno' }),
+    );
 
     const removeUno = screen.getByRole('button', { name: 'Eliminar a uno' });
     removeUno.focus();
@@ -2752,7 +2832,7 @@ describe('Gallery keyboard focus', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: 'Seleccionar a original' }),
+        screen.getByRole('button', { name: 'Deseleccionar a original' }),
       ).toHaveFocus(),
     );
 

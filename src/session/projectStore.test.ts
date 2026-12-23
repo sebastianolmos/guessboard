@@ -180,8 +180,6 @@ describe('local project store actions', () => {
     const first = createHarness(storage);
     await first.store.getState().hydrateDraft();
     await importAndWait(first, ['a', 'b', 'c']);
-    first.store.getState().selectCharacter('character-1');
-    first.store.getState().selectCharacter('character-3');
     first.store.getState().swapSlots(0, 1);
     first.store.getState().setCharacterName('character-1', 'José Peña');
     first.store
@@ -287,9 +285,9 @@ describe('local project store actions', () => {
     });
     expect(restored.characters['character-3']!.name).toBe('Ana');
     expect(restored.slots.slice(0, 3)).toEqual([
-      'character-3',
+      'character-2',
       'character-1',
-      null,
+      'character-3',
     ]);
     expect(restored.slots).toHaveLength(24);
     expect(restored.activeView).toBe('sheet');
@@ -326,6 +324,101 @@ describe('local project store actions', () => {
       ok: false,
       error: 'empty',
     });
+  });
+
+  it('preserves restored generic names and holes without renaming or auto-filling them', async () => {
+    const first = createHarness(null);
+    await importAndWait(first, ['a', 'b']);
+    first.store.getState().setCharacterName('character-1', 'Sin nombre');
+    first.store.getState().setCharacterName('character-2', 'image');
+    first.store.getState().deselectCharacter('character-2');
+
+    const exported = await first.store.getState().exportProject('Restaurado');
+    expect(exported.ok).toBe(true);
+
+    if (!exported.ok) {
+      return;
+    }
+
+    first.store.getState().close();
+
+    const second = createHarness(null);
+    const opened = await second.store.getState().openProject(exported.blob);
+    expect(opened.ok).toBe(true);
+
+    const restored = second.store.getState();
+    expect(restored.characters['character-1']?.name).toBe('Sin nombre');
+    expect(restored.characters['character-2']?.name).toBe('image');
+    expect(restored.slots.slice(0, 3)).toEqual(['character-1', null, null]);
+    expect(Object.keys(restored.characters)).toHaveLength(2);
+    second.store.getState().close();
+  });
+
+  it('ignores stale import completions after opening a project', async () => {
+    const exporter = createHarness(null);
+    await importAndWait(exporter, ['a']);
+    const exported = await exporter.store.getState().exportProject('Abierto');
+    expect(exported.ok).toBe(true);
+
+    if (!exported.ok) {
+      return;
+    }
+
+    exporter.store.getState().close();
+
+    let resolveLateDecode!: (value: DecodedImage) => void;
+    const lateDecode = new Promise<DecodedImage>((resolve) => {
+      resolveLateDecode = resolve;
+    });
+    const decoder = vi.fn<SessionDependencies['decodeImage']>(async (blob) => {
+      const key = await contentKey(blob);
+
+      if (key === 'tarde') {
+        return lateDecode;
+      }
+
+      const fixture = DECODED_BY_CONTENT[key];
+
+      if (!fixture) {
+        throw new UnsupportedImageFormatError();
+      }
+
+      return {
+        ...fixture,
+        thumbnail: new Blob([`thumb-${key}`], { type: 'image/jpeg' }),
+      };
+    });
+    const importer = createHarness(
+      null,
+      DEFAULT_PROJECT_ARCHIVE_LIMITS,
+      decoder,
+    );
+    const oldImport = importer.store
+      .getState()
+      .importFiles([
+        new File(['img-tarde'], 'tarde.jpg', { type: 'image/jpeg' }),
+      ]);
+
+    await vi.waitFor(() => expect(decoder).toHaveBeenCalledTimes(1));
+    const opened = await importer.store.getState().openProject(exported.blob);
+    expect(opened.ok).toBe(true);
+
+    resolveLateDecode({
+      format: 'jpeg',
+      width: 999,
+      height: 999,
+      thumbnail: new Blob(['thumb-tarde'], { type: 'image/jpeg' }),
+    });
+    await oldImport;
+
+    const state = importer.store.getState();
+    expect(Object.keys(state.characters)).toEqual(['character-1']);
+    expect(state.characters['character-1']?.name).toBe('a');
+    expect(state.slots.slice(0, 2)).toEqual(['character-1', null]);
+    expect(Object.keys(state.images)).toEqual(['image-1']);
+    expect(state.importReport).toEqual([]);
+    expect(importer.createThumbnailUrl).toHaveBeenCalledTimes(1);
+    importer.store.getState().close();
   });
 
   it('rejects malformed, oversized, incompatible, undecodable and mismatched archives without losing work', async () => {

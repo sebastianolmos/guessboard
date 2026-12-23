@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  PASTED_URL_MESSAGE,
   clipboardContainsImage,
   getClipboardReadPermission,
   getPastedImageFiles,
   isClipboardPermissionError,
   isClipboardReadSupported,
   isEditablePasteTarget,
+  isPastedUrlOnly,
   readClipboardImageFiles,
   type ClipboardDataLike,
   type ClipboardFileItem,
@@ -113,6 +115,67 @@ describe('getPastedImageFiles', () => {
 
     expect(getPastedImageFiles({ items: [invalidItem] })).toEqual([]);
     expect(invalidItem.getAsFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('isPastedUrlOnly', () => {
+  function clipboardWithData(data: Record<string, string>): ClipboardDataLike {
+    return {
+      items: [],
+      files: [],
+      getData: (format) => data[format] ?? '',
+    };
+  }
+
+  it('detects URL-only text, URI lists and HTML image or link references', () => {
+    expect(
+      isPastedUrlOnly(
+        clipboardWithData({ 'text/plain': 'https://example.invalid/a.png' }),
+      ),
+    ).toBe(true);
+    expect(
+      isPastedUrlOnly(
+        clipboardWithData({ 'text/plain': '  www.example.invalid/a.png  ' }),
+      ),
+    ).toBe(true);
+    expect(
+      isPastedUrlOnly(
+        clipboardWithData({
+          'text/uri-list': '# comment\nhttps://example.invalid/a.png',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isPastedUrlOnly(
+        clipboardWithData({
+          'text/html': '<img src="https://example.invalid/a.png">',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isPastedUrlOnly(
+        clipboardWithData({
+          'text/html': '<a href="https://example.invalid/">enlace</a>',
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('ignores plain text, unrelated HTML, comments and missing clipboard data', () => {
+    expect(isPastedUrlOnly(clipboardWithData({ 'text/plain': 'hola' }))).toBe(
+      false,
+    );
+    expect(
+      isPastedUrlOnly(clipboardWithData({ 'text/html': '<p>hola</p>' })),
+    ).toBe(false);
+    expect(
+      isPastedUrlOnly(
+        clipboardWithData({ 'text/uri-list': '# solo comentario' }),
+      ),
+    ).toBe(false);
+    expect(isPastedUrlOnly({ items: [], files: [] })).toBe(false);
+    expect(isPastedUrlOnly(null)).toBe(false);
+    expect(PASTED_URL_MESSAGE).toContain('Copiar imagen');
   });
 });
 

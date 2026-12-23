@@ -367,6 +367,9 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
   });
 
   await page.goto('/');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Galería' }),
+  ).toBeVisible();
   const origin = new URL(page.url()).origin;
   const png = await createCanvasImage(page, 'image/png', 30, 20, 'solid-blue');
 
@@ -429,7 +432,10 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
     return results;
   });
 
-  expect(rejected).toEqual([false, false, false, false]);
+  expect(rejected).toEqual([false, true, true, true]);
+  await expect(page.getByRole('alert')).toHaveText(
+    'Copiaste un enlace. Haz clic derecho sobre la imagen y elige «Copiar imagen».',
+  );
   await expect(
     page
       .getByRole('list', { name: 'Biblioteca de imágenes' })
@@ -505,6 +511,12 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
   expect(errors).toEqual([]);
 });
 
+function selectionProgress(page: Page) {
+  return page.getByRole('progressbar', {
+    name: 'Personajes seleccionados',
+  });
+}
+
 test('pastes from the clipboard button only when the clipboard contains an image', async ({
   page,
   context,
@@ -523,6 +535,9 @@ test('pastes from the clipboard button only when the clipboard contains an image
     origin: 'http://127.0.0.1:4173',
   });
   await page.goto('/');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Galería' }),
+  ).toBeVisible();
   const pasteButton = page.getByRole('button', {
     name: 'Pegar del portapapeles',
   });
@@ -554,12 +569,13 @@ test('pastes from the clipboard button only when the clipboard contains an image
 
   await pasteButton.click();
   await expect(
-    page.getByRole('heading', { level: 4, name: 'Imagen pegada' }),
+    page.getByRole('heading', { level: 4, name: 'Personaje 1' }),
   ).toBeVisible();
   await expect(page.getByText('30 × 20 px · PNG')).toBeVisible();
   await expect(
     page.getByText('Importación terminada: 1 añadida.'),
   ).toBeVisible();
+  await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '1');
 
   await page.evaluate(async () => {
     await navigator.clipboard.writeText('otra vez texto');

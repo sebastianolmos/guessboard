@@ -138,7 +138,8 @@ describe('session store imports', () => {
     );
     expect(Object.keys(state.characters)).toHaveLength(5);
     expect(Object.keys(state.images)).toHaveLength(5);
-    expect(getSelectedCount(state.slots)).toBe(0);
+    expect(getSelectedCount(state.slots)).toBe(5);
+    expect(state.slots.slice(0, 5)).toEqual(Object.keys(state.characters));
     expect(harness.createThumbnailUrl).toHaveBeenCalledTimes(5);
   });
 
@@ -190,7 +191,10 @@ describe('session store imports', () => {
       'png',
     ]);
     expect(harness.decodeImage).toHaveBeenCalledTimes(3);
-    expect(getSelectedCount(state.slots)).toBe(0);
+    expect(getSelectedCount(state.slots)).toBe(2);
+    expect(
+      Object.values(state.characters).map((character) => character.name),
+    ).toEqual(['válida', 'otra']);
   });
 
   it('records unsupported signatures separately from corrupt decodes', async () => {
@@ -249,9 +253,262 @@ describe('session store imports', () => {
 
     const state = harness.store.getState();
     const character = Object.values(state.characters)[0];
-    expect(character?.name).toBe('Imagen pegada');
+    expect(character?.name).toBe('Personaje 1');
     expect(state.images[character!.imageId]?.original).toBe(pasted);
     expect(state.images[character!.imageId]?.format).toBe('webp');
+    expect(state.slots[0]).toBe(character?.id);
+  });
+
+  it('places imports at 0, 23 and 24 occupied slots, fills the first hole and leaves image 25 unselected', async () => {
+    const harness = createHarness();
+
+    await harness.store.getState().importFiles([makeFile('image.png')]);
+    let state = harness.store.getState();
+    const firstCharacterId = Object.keys(state.characters)[0]!;
+    expect(getSelectedCount(state.slots)).toBe(1);
+    expect(state.slots[0]).toBe(firstCharacterId);
+    expect(state.characters[firstCharacterId]?.name).toBe('Personaje 1');
+    expect(state.activeCharacterId).toBe(firstCharacterId);
+
+    await harness.store
+      .getState()
+      .importFiles(
+        Array.from({ length: 22 }, (_, index) =>
+          makeFile(`foto-${index + 2}.jpg`),
+        ),
+      );
+    state = harness.store.getState();
+    expect(getSelectedCount(state.slots)).toBe(23);
+    expect(state.slots[22]).toBe(Object.keys(state.characters)[22]);
+
+    await harness.store.getState().importFiles([makeFile('foto-24.jpg')]);
+    state = harness.store.getState();
+    expect(getSelectedCount(state.slots)).toBe(24);
+    expect(state.slots[23]).toBe(Object.keys(state.characters)[23]);
+    const fullSlots = [...state.slots];
+    const charactersBeforeOverflow = { ...state.characters };
+
+    await harness.store.getState().importFiles([makeFile('image.png')]);
+    state = harness.store.getState();
+    const overflowId = Object.keys(state.characters)[24]!;
+    expect(Object.keys(state.characters)).toHaveLength(25);
+    expect(state.slots).toEqual(fullSlots);
+    expect(state.slots).not.toContain(overflowId);
+    expect(getSelectedCount(state.slots)).toBe(24);
+    expect(state.characters[overflowId]?.name).toBe('Personaje 2');
+    expect(
+      Object.fromEntries(
+        Object.entries(state.characters).filter(([id]) => id !== overflowId),
+      ),
+    ).toEqual(charactersBeforeOverflow);
+
+    const holeIndex = 5;
+    const removedId = state.slots[holeIndex]!;
+    harness.store.getState().deselectCharacter(removedId);
+    await harness.store.getState().importFiles([makeFile('Nueva.jpg')]);
+    state = harness.store.getState();
+    const newCharacterId = Object.keys(state.characters)[25]!;
+    expect(state.slots[holeIndex]).toBe(newCharacterId);
+    expect(state.slots.filter((slot) => slot !== null)).toHaveLength(24);
+    expect(state.characters[newCharacterId]?.name).toBe('Nueva');
+    expect(state.characters[removedId]?.name).toBeDefined();
+  });
+
+  it('keeps input order when decodes finish out of order and failed items consume no place', async () => {
+    const harness = createHarness();
+    const pending = new Map<string, Deferred<DecodedImage>>();
+    harness.decodeImage.mockImplementation((blob) => {
+      const name = (blob as File).name;
+      const deferred = createDeferred<DecodedImage>();
+      pending.set(name, deferred);
+      return deferred.promise;
+    });
+
+    const importPromise = harness.store
+      .getState()
+      .importFiles([
+        makeFile('uno.jpg'),
+        makeFile('corrupta.jpg'),
+        makeFile('dos.jpg'),
+        makeFile('tres.jpg'),
+      ]);
+
+    expect([...pending.keys()]).toEqual(['uno.jpg', 'corrupta.jpg', 'dos.jpg']);
+
+    pending.get('dos.jpg')!.resolve(decodedImage({ width: 222 }));
+    await vi.waitFor(() => expect(pending.has('tres.jpg')).toBe(true));
+    expect(Object.keys(harness.store.getState().characters)).toHaveLength(0);
+
+    pending.get('corrupta.jpg')!.reject(new Error('Decode failed.'));
+    await vi.waitFor(() => {
+      expect(
+        harness.store
+          .getState()
+          .importReport.find((item) => item.fileName === 'corrupta.jpg')
+          ?.status,
+      ).toBe('processing');
+    });
+
+    pending.get('uno.jpg')!.resolve(decodedImage({ width: 111 }));
+    await vi.waitFor(() =>
+      expect(Object.keys(harness.store.getState().characters)).toHaveLength(2),
+    );
+
+    let state = harness.store.getState();
+    let orderedIds = Object.keys(state.characters);
+    expect(orderedIds).toHaveLength(2);
+    expect(state.characters[orderedIds[0]!]?.name).toBe('uno');
+    expect(state.characters[orderedIds[1]!]?.name).toBe('dos');
+    expect(state.images[state.characters[orderedIds[0]!]!.imageId]?.width).toBe(
+      111,
+    );
+    expect(state.images[state.characters[orderedIds[1]!]!.imageId]?.width).toBe(
+      222,
+    );
+    expect(state.slots.slice(0, 4)).toEqual([
+      orderedIds[0],
+      orderedIds[1],
+      null,
+      null,
+    ]);
+
+    pending.get('tres.jpg')!.resolve(decodedImage({ width: 333 }));
+    await importPromise;
+    state = harness.store.getState();
+    orderedIds = Object.keys(state.characters);
+    expect(state.slots.slice(0, 4)).toEqual([
+      orderedIds[0],
+      orderedIds[1],
+      orderedIds[2],
+      null,
+    ]);
+    expect(
+      state.importReport.map((item) => [item.fileName, item.status]),
+    ).toEqual([
+      ['uno.jpg', 'imported'],
+      ['corrupta.jpg', 'failed'],
+      ['dos.jpg', 'imported'],
+      ['tres.jpg', 'imported'],
+    ]);
+  });
+
+  it('queues batches in input order during import and allocates distinct fallback names', async () => {
+    const harness = createHarness();
+    const pending: Deferred<DecodedImage>[] = [];
+    harness.decodeImage.mockImplementation(() => {
+      const deferred = createDeferred<DecodedImage>();
+      pending.push(deferred);
+      return deferred.promise;
+    });
+
+    const firstPromise = harness.store
+      .getState()
+      .importFiles([makeFile('image.png'), makeFile('image.png')]);
+    const secondPromise = harness.store
+      .getState()
+      .importFiles([makeFile('image.png'), makeFile('Luna.png')]);
+
+    expect(harness.decodeImage).toHaveBeenCalledTimes(3);
+    let state = harness.store.getState();
+    expect(state.importReport.map((item) => item.fileName)).toEqual([
+      'image.png',
+      'image.png',
+      'image.png',
+      'Luna.png',
+    ]);
+    expect(state.importReport.some((item) => item.status === 'queued')).toBe(
+      true,
+    );
+
+    pending[1]!.resolve(decodedImage({ width: 222 }));
+    await vi.waitFor(() => expect(pending).toHaveLength(4));
+    pending[2]!.resolve(decodedImage({ width: 333 }));
+    await vi.waitFor(() =>
+      expect(Object.keys(harness.store.getState().characters)).toHaveLength(0),
+    );
+
+    pending[0]!.resolve(decodedImage({ width: 111 }));
+    await vi.waitFor(() =>
+      expect(Object.keys(harness.store.getState().characters)).toHaveLength(3),
+    );
+    state = harness.store.getState();
+    const firstIds = Object.keys(state.characters);
+    expect(firstIds.map((id) => state.characters[id]?.name)).toEqual([
+      'Personaje 1',
+      'Personaje 2',
+      'Personaje 3',
+    ]);
+    expect(state.slots.slice(0, 3)).toEqual(firstIds);
+
+    pending[3]!.resolve(decodedImage({ width: 444 }));
+    await Promise.all([firstPromise, secondPromise]);
+    state = harness.store.getState();
+    const allIds = Object.keys(state.characters);
+    expect(allIds).toHaveLength(4);
+    expect(state.slots.slice(0, 5)).toEqual([...allIds, null]);
+    expect(state.characters[allIds[3]!]?.name).toBe('Luna');
+    expect(state.importReport.every((item) => item.status === 'imported')).toBe(
+      true,
+    );
+  });
+
+  it('avoids fallback name collisions across selected and extra characters', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('Personaje 1.jpg')]);
+    await harness.store.getState().importFiles([makeFile('image.png')]);
+    let state = harness.store.getState();
+    expect(
+      Object.values(state.characters).map((character) => character.name),
+    ).toEqual(['Personaje 1', 'Personaje 2']);
+
+    const filler = Array.from({ length: 22 }, (_, index) =>
+      makeFile(`foto-${index + 1}.jpg`),
+    );
+    await harness.store.getState().importFiles(filler);
+    await harness.store.getState().importFiles([makeFile('Imagen pegada.png')]);
+    await harness.store.getState().importFiles([makeFile('image (2).png')]);
+    state = harness.store.getState();
+    const names = Object.values(state.characters).map(
+      (character) => character.name,
+    );
+    expect(names.slice(-2)).toEqual(['Personaje 3', 'Personaje 4']);
+    expect(new Set(names).size).toBe(26);
+    expect(getSelectedCount(state.slots)).toBe(24);
+    expect(
+      state.slots.every(
+        (slot) =>
+          slot === null || state.characters[slot]?.name !== 'Personaje 3',
+      ),
+    ).toBe(true);
+    expect(
+      state.slots.every(
+        (slot) =>
+          slot === null || state.characters[slot]?.name !== 'Personaje 4',
+      ),
+    ).toBe(true);
+  });
+
+  it('ignores stale import completions after discarding the session', async () => {
+    const harness = createHarness();
+    const pending = createDeferred<DecodedImage>();
+    harness.decodeImage.mockImplementationOnce(() => pending.promise);
+    const importPromise = harness.store
+      .getState()
+      .importFiles([makeFile('tarde.jpg')]);
+
+    await vi.waitFor(() =>
+      expect(harness.decodeImage).toHaveBeenCalledTimes(1),
+    );
+    await harness.store.getState().discardDraft();
+    pending.resolve(decodedImage());
+    await importPromise;
+
+    const state = harness.store.getState();
+    expect(state.images).toEqual({});
+    expect(state.characters).toEqual({});
+    expect(state.slots.every((slot) => slot === null)).toBe(true);
+    expect(state.importReport).toEqual([]);
+    expect(harness.createThumbnailUrl).not.toHaveBeenCalled();
   });
 });
 
@@ -268,15 +525,8 @@ describe('session store selection', () => {
     let state = harness.store.getState();
     const characterIds = Object.keys(state.characters);
     expect(characterIds).toHaveLength(26);
-    expect(getSelectedCount(state.slots)).toBe(0);
-
-    for (const characterId of characterIds.slice(0, MAIN_SLOT_COUNT)) {
-      harness.store.getState().selectCharacter(characterId);
-    }
-
-    state = harness.store.getState();
     expect(getSelectedCount(state.slots)).toBe(24);
-    expect(state.slots.every((slot) => slot !== null)).toBe(true);
+    expect(state.slots).toEqual(characterIds.slice(0, MAIN_SLOT_COUNT));
 
     const fullSlots = [...state.slots];
     harness.store.getState().selectCharacter(characterIds[24]!);
@@ -312,14 +562,10 @@ describe('session store selection', () => {
     const [unoId, dosId, tresId] = Object.keys(
       harness.store.getState().characters,
     );
-    harness.store.getState().selectCharacter(dosId!);
-
-    harness.store.getState().selectAllCharacters();
     let state = harness.store.getState();
 
-    expect(state.slots.slice(0, 4)).toEqual([dosId, tresId, unoId, null]);
+    expect(state.slots.slice(0, 4)).toEqual([unoId, dosId, tresId, null]);
     expect(getSelectedCount(state.slots)).toBe(3);
-    expect(state.activeCharacterId).toBe(dosId);
 
     harness.store.getState().deselectAllCharacters();
     state = harness.store.getState();
@@ -328,6 +574,21 @@ describe('session store selection', () => {
     expect(state.slots.every((slot) => slot === null)).toBe(true);
     expect(Object.keys(state.characters)).toHaveLength(3);
     expect(state.selectionNotice).toBeNull();
+
+    harness.store.getState().selectCharacter(dosId!);
+    harness.store.getState().selectAllCharacters();
+    state = harness.store.getState();
+
+    expect(state.slots.slice(0, 4)).toEqual([dosId, tresId, unoId, null]);
+    expect(getSelectedCount(state.slots)).toBe(3);
+    expect(state.activeCharacterId).toBe(dosId);
+
+    harness.store.getState().deselectAllCharacters();
+    harness.store.getState().selectAllCharacters();
+    state = harness.store.getState();
+
+    expect(state.slots.slice(0, 4)).toEqual([tresId, dosId, unoId, null]);
+    expect(getSelectedCount(state.slots)).toBe(3);
   });
 
   it('bulk selects the 24 most recent characters when more than 24 exist', async () => {
@@ -345,7 +606,11 @@ describe('session store selection', () => {
     harness.store.getState().selectAllCharacters();
     let state = harness.store.getState();
 
-    expect(state.slots).toEqual(characterIds.slice(-24).reverse());
+    expect(state.slots).toEqual([
+      characterIds[25],
+      characterIds[24],
+      ...characterIds.slice(2, 24),
+    ]);
     expect(getSelectedCount(state.slots)).toBe(24);
     expect(state.slots).not.toContain(characterIds[0]);
     expect(state.slots).not.toContain(characterIds[1]);
@@ -356,6 +621,11 @@ describe('session store selection', () => {
 
     expect(state.slots.every((slot) => slot === null)).toBe(true);
     expect(Object.keys(state.characters)).toHaveLength(26);
+
+    harness.store.getState().selectAllCharacters();
+    state = harness.store.getState();
+    expect(state.slots).toEqual(characterIds.slice(-24).reverse());
+    expect(getSelectedCount(state.slots)).toBe(24);
   });
 });
 
@@ -565,8 +835,6 @@ describe('session store names and navigation', () => {
     const [firstId, secondId] = Object.keys(
       harness.store.getState().characters,
     );
-    harness.store.getState().selectCharacter(firstId!);
-    harness.store.getState().selectCharacter(secondId!);
     const slotsBefore = harness.store.getState().slots;
 
     harness.store.getState().setActiveCharacter(firstId!);
@@ -830,6 +1098,63 @@ describe('session store removal', () => {
 });
 
 describe('session store decode budget', () => {
+  it('lets a deliberate replacement decode ahead of remaining queued imports', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('original.jpg')]);
+    const [characterId] = Object.keys(harness.store.getState().characters);
+    const pending = new Map<string, Deferred<DecodedImage>>();
+    harness.decodeImage.mockImplementation((blob) => {
+      const name = (blob as File).name;
+      const deferred = createDeferred<DecodedImage>();
+      pending.set(name, deferred);
+      return deferred.promise;
+    });
+
+    const importPromise = harness.store
+      .getState()
+      .importFiles(
+        Array.from({ length: 5 }, (_, index) =>
+          makeFile(`lote-${index + 1}.jpg`),
+        ),
+      );
+    expect([...pending.keys()]).toEqual([
+      'lote-1.jpg',
+      'lote-2.jpg',
+      'lote-3.jpg',
+    ]);
+
+    const replacementPromise = harness.store
+      .getState()
+      .replaceCharacter(characterId!, makeFile('nueva.jpg'));
+    expect(pending.has('nueva.jpg')).toBe(false);
+
+    pending.get('lote-1.jpg')!.resolve(decodedImage({ width: 100 }));
+    await vi.waitFor(() => expect(pending.has('nueva.jpg')).toBe(true));
+    expect(pending.has('lote-4.jpg')).toBe(false);
+
+    pending.get('nueva.jpg')!.resolve(decodedImage({ width: 999 }));
+    await replacementPromise;
+    let state = harness.store.getState();
+    const replaced = state.characters[characterId!]!;
+    expect(state.images[replaced.imageId]?.width).toBe(999);
+    expect(replaced.name).toBe('original');
+    expect(state.slots[0]).toBe(characterId);
+
+    pending.get('lote-2.jpg')!.resolve(decodedImage());
+    pending.get('lote-3.jpg')!.resolve(decodedImage());
+    await vi.waitFor(() => expect(pending.has('lote-4.jpg')).toBe(true));
+    pending.get('lote-4.jpg')!.resolve(decodedImage());
+    await vi.waitFor(() => expect(pending.has('lote-5.jpg')).toBe(true));
+    pending.get('lote-5.jpg')!.resolve(decodedImage());
+    await importPromise;
+
+    state = harness.store.getState();
+    expect(Object.keys(state.characters)).toHaveLength(6);
+    expect(getSelectedCount(state.slots)).toBe(6);
+    expect(state.characters[characterId!]?.name).toBe('original');
+    expect(state.slots[0]).toBe(characterId);
+  });
+
   it('shares the decode budget between imports and replacements', async () => {
     const harness = createHarness();
     await harness.store.getState().importFiles([makeFile('original.jpg')]);
