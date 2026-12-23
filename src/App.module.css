@@ -231,6 +231,62 @@
   padding: 0.4rem 0.75rem;
 }
 
+.projectPanel {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+.projectPanel code {
+  font-size: 0.95em;
+  font-weight: 700;
+}
+
+.projectFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.projectField {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.projectConfirm {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.75rem;
+}
+
+.projectConfirm .sectionText {
+  margin-top: 0;
+}
+
+.projectActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.projectNotice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #a7f3d0;
+  border-radius: 0.875rem;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 0.95rem;
+}
+
 .progressCard,
 .placeholderCard {
   display: grid;
@@ -1313,6 +1369,11 @@
   .summaryCard {
     justify-self: start;
     text-align: left;
+  }
+
+  .projectFields {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
   }
 }
 

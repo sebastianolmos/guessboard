@@ -98,6 +98,8 @@
 
 ## 014 Local projects
 
+**Done (automated evidence; manual reopen comparison pending).** Named `.guessboard` version 1 ZIP archives save/open the complete session with original images (including unselected ones), template, settings, names, framing and layout using JSZip and Zod. Validation covers schema, references, safe paths, resource limits, version/template compatibility and decoding before replacing the session; failures preserve active work and the separate IndexedDB draft. Unit, component and Chromium round-trip and invalid-file checks pass; manual reopen comparison remains pending; see [status](../status.md).
+
 - **Needs 012.** Reuse session records and original files for versioned local save/open. Evaluate JSZip and Zod. Exclude cloud sync. The temporary IndexedDB autosave/recovery draft delivered in 010.1 is a separate lightweight session safety net; named archives and `.guessboard` import/export remain part of this increment.
 - **Accept** exact round trips of drafts, selection, layout, template, names and framing. Test malformed, oversized and incompatible archives without losing active work. Manually reopen and compare output. Set resource and migration policies before freezing the format.
 

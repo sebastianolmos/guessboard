@@ -1,0 +1,371 @@
+import { readFile } from 'node:fs/promises';
+import JSZip from 'jszip';
+import { PDFDocument } from 'pdf-lib';
+import { expect, test, type Page } from '@playwright/test';
+
+async function createCanvasImage(
+  page: Page,
+  width: number,
+  height: number,
+  color: string,
+): Promise<Buffer> {
+  const dataUrl = await page.evaluate(
+    ({ width, height, color }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+
+      if (!context) {
+        throw new Error('Canvas 2D context unavailable.');
+      }
+
+      context.fillStyle = color;
+      context.fillRect(0, 0, width, height);
+      return canvas.toDataURL('image/png');
+    },
+    { width, height, color },
+  );
+  const encoded = dataUrl.split(',')[1];
+
+  if (!encoded) {
+    throw new Error('Image data URL was empty.');
+  }
+
+  return Buffer.from(encoded, 'base64');
+}
+
+function navigation(page: Page) {
+  return page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
+}
+
+async function downloadSheetPdf(page: Page): Promise<Uint8Array> {
+  await expect(
+    page.getByRole('button', { name: 'Descargar lámina PDF' }),
+  ).toBeEnabled();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar lámina PDF' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('guessboard-lamina.pdf');
+  const path = await download.path();
+  expect(path).not.toBeNull();
+  return new Uint8Array(await readFile(path!));
+}
+
+async function makeArchive(
+  files: Record<string, string | Uint8Array>,
+): Promise<Buffer> {
+  const zip = new JSZip();
+
+  for (const [path, content] of Object.entries(files)) {
+    zip.file(path, content);
+  }
+
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+test('saves and reopens a named local project with all session state and draft safety net', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/');
+  const names = Array.from(
+    { length: 25 },
+    (_, index) => `P${String(index + 1).padStart(2, '0')}`,
+  );
+  const green = await createCanvasImage(page, 600, 400, '#16a34a');
+  const blue = await createCanvasImage(page, 600, 400, '#2563eb');
+  await page.locator('input[type="file"][multiple]').setInputFiles(
+    names.map((name, index) => ({
+      name: `${name}.png`,
+      mimeType: 'image/png',
+      buffer: index % 2 === 0 ? green : blue,
+    })),
+  );
+  await expect(
+    page.getByText('Importación terminada: 25 añadidas.'),
+  ).toBeVisible({ timeout: 30_000 });
+
+  for (const name of names.slice(0, 24)) {
+    await page.getByRole('button', { name: `Seleccionar a ${name}` }).click();
+  }
+
+  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await page.getByRole('button', { name: 'Posición 1: P01' }).click();
+  await page.getByLabel('Nombre completo').fill('José Peña');
+  await page.getByLabel('Zoom').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  const sheet = page.getByTestId('sheet-preview');
+  await sheet.locator('[data-cell-kind="main"][data-cell-index="0"]').click();
+  await sheet.locator('[data-cell-kind="main"][data-cell-index="1"]').click();
+  await page.getByRole('button', { name: 'Lado rojo' }).click();
+  await page.getByLabel('Título de la lámina').fill('Animales de José');
+  await page.getByText('Opciones de la lámina').click();
+  await page
+    .getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' })
+    .uncheck();
+  await page.getByRole('checkbox', { name: 'Incluir marcas de corte' }).check();
+
+  const pdfBefore = await downloadSheetPdf(page);
+  expect((await PDFDocument.load(pdfBefore)).getPageCount()).toBe(2);
+
+  await page.getByLabel('Nombre del proyecto').fill('Animales de José');
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Guardar proyecto' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('Animales de José.guessboard');
+  await expect(
+    page.getByText('Proyecto guardado como «Animales de José.guessboard».'),
+  ).toBeVisible();
+  const archivePath = await download.path();
+  expect(archivePath).not.toBeNull();
+  const archiveBytes = await readFile(archivePath!);
+
+  const zip = await JSZip.loadAsync(archiveBytes);
+  const manifestText = await zip.file('manifest.json')!.async('string');
+  const manifest = JSON.parse(manifestText) as {
+    format: string;
+    version: number;
+    name: string;
+    savedAt: number;
+    template: { id: string; revision: number };
+    images: Record<string, { fileName: string }>;
+    characters: Record<
+      string,
+      { id: string; name: string; imageId: string; zoom: number }
+    >;
+    slots: (string | null)[];
+    activeView: string;
+    activeCharacterId: string | null;
+    visibleSide: string;
+    includeCutMarks: boolean;
+    includeTitleBar: boolean;
+    colorGridLines: boolean;
+    sheetTitle: string;
+  };
+  expect(manifest.format).toBe('guessboard-project');
+  expect(manifest.version).toBe(1);
+  expect(manifest.name).toBe('Animales de José');
+  expect(Object.keys(manifest.images)).toHaveLength(25);
+  expect(Object.keys(manifest.characters)).toHaveLength(25);
+  expect(
+    Object.keys(zip.files).filter((path) => path.startsWith('images/')),
+  ).toHaveLength(25);
+  const unselectedCharacter = Object.values(manifest.characters).find(
+    (character) => character.name === 'P25',
+  );
+  expect(unselectedCharacter).toBeDefined();
+  expect(manifest.slots).not.toContain(unselectedCharacter!.id);
+  expect(manifest.slots[0]).not.toBeNull();
+  expect(manifest.slots[1]).not.toBeNull();
+  expect(manifest.slots.filter((slot) => slot !== null)).toHaveLength(24);
+  const jose = Object.values(manifest.characters).find(
+    (character) => character.name === 'José Peña',
+  );
+  expect(jose).toBeDefined();
+  expect(jose!.zoom).toBe(1.2);
+  expect(manifest.activeView).toBe('sheet');
+  expect(manifest.activeCharacterId).toBe(jose!.id);
+  expect(manifest.visibleSide).toBe('red');
+  expect(manifest.includeCutMarks).toBe(true);
+  expect(manifest.includeTitleBar).toBe(true);
+  expect(manifest.colorGridLines).toBe(false);
+  expect(manifest.sheetTitle).toBe('Animales de José');
+
+  await page.getByLabel('Título de la lámina').fill('Temporal');
+
+  const projectInput = page.getByLabel('Elegir archivo de proyecto');
+  const projectFile = {
+    name: 'Animales de José.guessboard',
+    mimeType: 'application/zip',
+    buffer: archiveBytes,
+  };
+  await projectInput.setInputFiles(projectFile);
+  const confirmGroup = page.getByRole('group', {
+    name: 'Confirmar apertura de proyecto',
+  });
+  await expect(confirmGroup).toBeVisible();
+  await expect(confirmGroup).toContainText('Animales de José.guessboard');
+  await confirmGroup.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(
+    page.getByText(
+      'Apertura de proyecto cancelada. La sesión actual no ha cambiado.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByLabel('Título de la lámina')).toHaveValue('Temporal');
+
+  await projectInput.setInputFiles(projectFile);
+  await page.getByRole('button', { name: 'Abrir y reemplazar' }).click();
+  await expect(
+    page.getByText('Proyecto «Animales de José» abierto.'),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel('Nombre del proyecto')).toHaveValue(
+    'Animales de José',
+  );
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Lámina' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Título de la lámina')).toHaveValue(
+    'Animales de José',
+  );
+  await expect(sheet).toHaveAttribute('data-side', 'red');
+  await expect(
+    page.getByText('24 de 24 personajes seleccionados'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' }),
+  ).not.toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
+  ).toBeChecked();
+  await expect(sheet.locator('[data-role="title-bar-text"]')).toHaveText(
+    'Animales de José',
+  );
+  const positionTwoMain = sheet.locator(
+    '[data-cell-kind="main"][data-cell-index="1"]',
+  );
+  await expect(positionTwoMain.locator('[data-role="label-text"]')).toHaveText(
+    'José Peña',
+  );
+  await expect(
+    positionTwoMain.locator('[data-role="cell-image"]'),
+  ).toBeVisible();
+  await page.waitForFunction(() =>
+    Array.from(
+      document.querySelectorAll('[data-role="cell-image"] image'),
+    ).every(
+      (image) => image.getAttribute('href')?.startsWith('blob:') ?? false,
+    ),
+  );
+
+  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await page.getByRole('button', { name: 'Posición 2: José Peña' }).click();
+  await expect(page.getByLabel('Nombre completo')).toHaveValue('José Peña');
+  await expect(page.getByLabel('Zoom')).toHaveValue('1.2');
+
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  const pdfAfter = await downloadSheetPdf(page);
+  expect((await PDFDocument.load(pdfAfter)).getPageCount()).toBe(2);
+
+  await expect(
+    page.getByText('Borrador guardado en este dispositivo.'),
+  ).toBeVisible({ timeout: 10_000 });
+
+  await page.reload();
+  await expect(
+    page.getByText('Sesión recuperada de este dispositivo.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Lámina' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Título de la lámina')).toHaveValue(
+    'Animales de José',
+  );
+  await expect(sheet).toHaveAttribute('data-side', 'red');
+  await page.getByText('Opciones de la lámina').click();
+  await expect(
+    page.getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' }),
+  ).not.toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
+  ).toBeChecked();
+  await expect(
+    sheet
+      .locator('[data-cell-kind="main"][data-cell-index="1"]')
+      .locator('[data-role="label-text"]'),
+  ).toHaveText('José Peña');
+
+  await navigation(page).getByRole('button', { name: 'Galería' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Seleccionar a P25' }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('rejects malformed, incompatible and oversized project files without losing active work', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/');
+  const png = await createCanvasImage(page, 600, 400, '#16a34a');
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([{ name: 'Ana.png', mimeType: 'image/png', buffer: png }]);
+  await expect(page.getByText('Importación terminada: 1 añadida.')).toBeVisible(
+    { timeout: 30_000 },
+  );
+  await page.getByRole('button', { name: 'Seleccionar a Ana' }).click();
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  await page.getByLabel('Título de la lámina').fill('Trabajo actual');
+
+  const projectInput = page.getByLabel('Elegir archivo de proyecto');
+  const invalidFiles = [
+    {
+      name: 'roto.guessboard',
+      buffer: Buffer.from('not a zip archive'),
+      message: /no es un proyecto de GuessBoard válido/i,
+    },
+    {
+      name: 'futuro.guessboard',
+      buffer: await makeArchive({
+        'manifest.json': JSON.stringify({
+          format: 'guessboard-project',
+          version: 2,
+        }),
+      }),
+      message: /versión o una plantilla incompatible/i,
+    },
+    {
+      name: 'enorme.guessboard',
+      buffer: await makeArchive({
+        'manifest.json': 'x'.repeat(1024 * 1024 + 1),
+      }),
+      message: /supera los límites permitidos/i,
+    },
+  ];
+
+  for (const invalidFile of invalidFiles) {
+    await projectInput.setInputFiles({
+      name: invalidFile.name,
+      mimeType: 'application/zip',
+      buffer: invalidFile.buffer,
+    });
+    await expect(
+      page.getByRole('group', { name: 'Confirmar apertura de proyecto' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Abrir y reemplazar' }).click();
+    await expect(page.getByRole('alert')).toHaveText(invalidFile.message);
+    await expect(page.getByLabel('Título de la lámina')).toHaveValue(
+      'Trabajo actual',
+    );
+    await expect(page.getByText('1 / 24')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Lámina' }),
+    ).toBeVisible();
+  }
+
+  expect(errors).toEqual([]);
+});

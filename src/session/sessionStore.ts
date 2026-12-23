@@ -4,6 +4,10 @@ import {
   decodeImageFile,
   type DecodedImage,
 } from '../browser/imageDecoder';
+import {
+  createProjectArchive,
+  parseProjectArchive,
+} from '../browser/projectArchive';
 import { getDefaultSessionDraftStorage } from '../browser/sessionDraftStorage';
 import {
   createThumbnailUrl as defaultCreateThumbnailUrl,
@@ -38,6 +42,13 @@ import {
   type PendingReplacement,
   type ViewId,
 } from '../domain/session';
+import {
+  DEFAULT_PROJECT_ARCHIVE_LIMITS,
+  PROJECT_ARCHIVE_EXTENSION,
+  normalizeProjectName,
+  type ProjectArchiveErrorCode,
+  type ProjectArchiveLimits,
+} from '../domain/projectManifest';
 import {
   SESSION_DRAFT_SAVE_DEBOUNCE_MS,
   createSessionDraftSnapshot,
@@ -102,12 +113,26 @@ function createDecodePool(limit: number): DecodePool {
 
 const STALE_REPLACEMENT = Symbol('stale-replacement');
 
+export type ProjectExportResult =
+  | {
+      ok: true;
+      blob: Blob;
+      fileName: string;
+      projectName: string;
+    }
+  | { ok: false; error: ProjectArchiveErrorCode };
+
+export type ProjectOpenResult =
+  | { ok: true; projectName: string; savedAt: number }
+  | { ok: false; error: ProjectArchiveErrorCode };
+
 export interface SessionDependencies {
   decodeImage: (file: Blob) => Promise<DecodedImage>;
   createThumbnailUrl: (thumbnail: Blob) => string;
   revokeThumbnailUrl: (url: string) => void;
   createId: (prefix: string) => string;
   draftStorage?: SessionDraftStorage | null;
+  projectArchiveLimits?: ProjectArchiveLimits;
 }
 
 export interface SessionState {
@@ -143,6 +168,8 @@ export interface SessionState {
   retryDraftSave: () => void;
   discardDraft: () => Promise<void>;
   dismissDraftRecovery: () => void;
+  exportProject: (projectName: string) => Promise<ProjectExportResult>;
+  openProject: (file: Blob) => Promise<ProjectOpenResult>;
   importFiles: (files: readonly File[]) => Promise<void>;
   selectCharacter: (characterId: string) => void;
   deselectCharacter: (characterId: string) => void;
@@ -164,7 +191,10 @@ export interface SessionState {
 
 export type SessionStore = StoreApi<SessionState>;
 
-const defaultDependencies: Omit<SessionDependencies, 'draftStorage'> = {
+const defaultDependencies: Omit<
+  SessionDependencies,
+  'draftStorage' | 'projectArchiveLimits'
+> = {
   decodeImage: decodeImageFile,
   createThumbnailUrl: defaultCreateThumbnailUrl,
   revokeThumbnailUrl: defaultRevokeThumbnailUrl,
@@ -182,8 +212,11 @@ function defaultCreateId(prefix: string): string {
 export function createSessionStore(
   overrides: Partial<SessionDependencies> = {},
 ): SessionStore {
-  const { draftStorage: overrideDraftStorage, ...dependencyOverrides } =
-    overrides;
+  const {
+    draftStorage: overrideDraftStorage,
+    projectArchiveLimits = DEFAULT_PROJECT_ARCHIVE_LIMITS,
+    ...dependencyOverrides
+  } = overrides;
   const dependencies = { ...defaultDependencies, ...dependencyOverrides };
   const draftStorage =
     overrideDraftStorage !== undefined
@@ -887,6 +920,220 @@ export function createSessionStore(
         }
 
         set({ draftRecovered: false });
+      },
+
+      async exportProject(projectName) {
+        if (closed) {
+          return { ok: false, error: 'cancelled' };
+        }
+
+        const state = get();
+
+        if (
+          Object.keys(state.images).length === 0 &&
+          Object.keys(state.characters).length === 0
+        ) {
+          return { ok: false, error: 'empty' };
+        }
+
+        const name = normalizeProjectName(projectName);
+
+        try {
+          const blob = await createProjectArchive(
+            {
+              images: state.images,
+              characters: state.characters,
+              slots: state.slots,
+              activeView: state.activeView,
+              activeCharacterId: state.activeCharacterId,
+              visibleSide: state.visibleSide,
+              includeCutMarks: state.includeCutMarks,
+              includeTitleBar: state.includeTitleBar,
+              colorGridLines: state.colorGridLines,
+              sheetTitle: state.sheetTitle,
+            },
+            name,
+          );
+
+          if (closed) {
+            return { ok: false, error: 'cancelled' };
+          }
+
+          return {
+            ok: true,
+            blob,
+            fileName: `${name}${PROJECT_ARCHIVE_EXTENSION}`,
+            projectName: name,
+          };
+        } catch {
+          return { ok: false, error: 'write-failed' };
+        }
+      },
+
+      async openProject(file) {
+        if (closed) {
+          return { ok: false, error: 'cancelled' };
+        }
+
+        const parsed = await parseProjectArchive(file, projectArchiveLimits);
+
+        if (closed) {
+          return { ok: false, error: 'cancelled' };
+        }
+
+        if (!parsed.ok) {
+          return parsed;
+        }
+
+        const archive = parsed.archive;
+        const manifest = archive.manifest;
+        const imageEntries = Object.entries(manifest.images);
+        const decodedById = new Map<string, DecodedImage>();
+        let nextIndex = 0;
+        let decodeFailed = false;
+        let metadataMismatch = false;
+
+        async function decodeWorker() {
+          while (
+            !closed &&
+            !decodeFailed &&
+            !metadataMismatch &&
+            nextIndex < imageEntries.length
+          ) {
+            const index = nextIndex;
+            nextIndex += 1;
+            const entry = imageEntries[index];
+
+            if (!entry) {
+              return;
+            }
+
+            const [imageId, manifestImage] = entry;
+            const original = archive.images[imageId];
+
+            if (!original) {
+              metadataMismatch = true;
+              return;
+            }
+
+            let decoded: DecodedImage;
+
+            try {
+              decoded = await decodePool.run(() =>
+                dependencies.decodeImage(original),
+              );
+            } catch {
+              decodeFailed = true;
+              return;
+            }
+
+            if (
+              decoded.format !== manifestImage.format ||
+              decoded.width !== manifestImage.width ||
+              decoded.height !== manifestImage.height
+            ) {
+              metadataMismatch = true;
+              return;
+            }
+
+            decodedById.set(imageId, decoded);
+          }
+        }
+
+        const workerCount = Math.min(DECODE_CONCURRENCY, imageEntries.length);
+
+        await Promise.all(
+          Array.from({ length: workerCount }, () => decodeWorker()),
+        );
+
+        if (closed) {
+          return { ok: false, error: 'cancelled' };
+        }
+
+        if (decodeFailed) {
+          return { ok: false, error: 'decode-failed' };
+        }
+
+        if (metadataMismatch || decodedById.size !== imageEntries.length) {
+          return { ok: false, error: 'malformed' };
+        }
+
+        const nextImages: Record<string, ImageRecord> = {};
+        const createdUrls: string[] = [];
+
+        try {
+          for (const [imageId, manifestImage] of imageEntries) {
+            const decoded = decodedById.get(imageId);
+            const original = archive.images[imageId];
+
+            if (!decoded || !original) {
+              throw new Error(`Missing decoded image ${imageId}.`);
+            }
+
+            const thumbnailUrl = dependencies.createThumbnailUrl(
+              decoded.thumbnail,
+            );
+            createdUrls.push(thumbnailUrl);
+            nextImages[imageId] = {
+              id: manifestImage.id,
+              fileName: manifestImage.fileName,
+              format: manifestImage.format,
+              width: manifestImage.width,
+              height: manifestImage.height,
+              original,
+              thumbnail: decoded.thumbnail,
+              thumbnailUrl,
+            };
+          }
+        } catch {
+          for (const url of createdUrls) {
+            dependencies.revokeThumbnailUrl(url);
+          }
+
+          return { ok: false, error: 'decode-failed' };
+        }
+
+        const nextCharacters: Record<string, CharacterRecord> = {};
+
+        for (const [characterId, character] of Object.entries(
+          manifest.characters,
+        )) {
+          nextCharacters[characterId] = {
+            ...character,
+            focalPoint: { ...character.focalPoint },
+          };
+        }
+
+        const current = get();
+        const previousImages = current.images;
+
+        set({
+          images: nextImages,
+          characters: nextCharacters,
+          slots: [...manifest.slots],
+          activeView: manifest.activeView,
+          activeCharacterId: manifest.activeCharacterId,
+          visibleSide: manifest.visibleSide,
+          includeCutMarks: manifest.includeCutMarks,
+          includeTitleBar: manifest.includeTitleBar,
+          colorGridLines: manifest.colorGridLines,
+          sheetTitle: manifest.sheetTitle,
+          importReport: [],
+          pendingReplacements: {},
+          characterErrors: {},
+          selectionNotice: null,
+          draftRecovered: false,
+        });
+
+        for (const image of Object.values(previousImages)) {
+          dependencies.revokeThumbnailUrl(image.thumbnailUrl);
+        }
+
+        return {
+          ok: true,
+          projectName: manifest.name,
+          savedAt: manifest.savedAt,
+        };
       },
 
       async importFiles(files) {

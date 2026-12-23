@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import styles from './App.module.css';
 import { EditorView } from './components/EditorView';
 import { GalleryView } from './components/GalleryView';
+import { ProjectArchivePanel } from './components/ProjectArchivePanel';
 import { SessionDraftStatus } from './components/SessionDraftStatus';
 import { SheetView } from './components/SheetView';
 import {
@@ -177,6 +178,7 @@ function SessionShell() {
         ) : (
           <>
             <SessionDraftStatus />
+            <ProjectArchivePanel />
             {activeView === 'gallery' ? (
               <GalleryView headingRef={headingRef} />
             ) : null}

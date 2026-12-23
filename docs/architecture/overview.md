@@ -35,7 +35,15 @@ flowchart TD
 
 One character per imported image initially. Selection fills the first empty slot. Deselecting clears its slot and retains edits. Derive selection, counts, readiness and secret positions from records and slots. Prevent duplicate assignments. Confirm removal of used work and clear references atomically. Decode a replacement before switching to a new image ID, retaining character identity, name and slot while resetting framing. Ignore stale asynchronous results. Release abandoned resources.
 
-Keep the session in memory. Explain reload loss and request an unload warning for dirty work where supported. Later, map durable data to a versioned JSON manifest and original image bytes in a JSZip .guessboard archive. Include unselected images and template settings. Validate schema with Zod, references, resource limits, paths, versions and decodability before replacing a session. Regenerate caches. Decide migration policy in 014.
+Keep the session in memory. Explain reload loss and request an unload warning for dirty work where supported. Map durable data to a versioned JSON manifest and original image bytes in a JSZip `.guessboard` archive. Include unselected images and template settings. Validate schema with Zod, references, resource limits, paths, versions and decodability before replacing a session. Regenerate caches.
+
+## Local project archives
+
+014 adopts JSZip 3.10.2 (used under MIT; package offers MIT OR GPL-3.0-or-later) and Zod 4.6.7 (MIT). A version 1 `.guessboard` file contains `manifest.json` and `images/image-N.<ext>` original bytes for every image, selected or unselected. Thumbnails and object URLs are caches and are not stored; they are regenerated on open while original bytes are retained. The manifest records the project name, saved timestamp, template ID and revision, image metadata with safe relative paths, characters, names, framing, slots, active view/character, visible side, cut marks, title/grid options and sheet title.
+
+Validation runs before replacing session state: archive, uncompressed-total, manifest and image-count limits (256 MiB, 320 MiB, 1 MiB and 200 images by default), safe relative paths, strict Zod schema, unique IDs/paths/references/slots, template compatibility and version, then bounded decoding (three concurrent decodes) of every original with metadata checks. Failures keep active work, thumbnail URLs and the separate IndexedDB draft untouched. On success the session is replaced atomically and the existing draft autosave continues as its own safety net.
+
+Migration policy: version 1 is frozen in 014. Future changes must add ordered explicit migrations from older versions to the current version before schema validation; newer or unknown versions and other templates are rejected with an incompatible message rather than partially loaded. Archives and exports stay local and outside version control.
 
 ## Image pipeline
 
