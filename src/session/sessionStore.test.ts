@@ -359,6 +359,67 @@ describe('session store selection', () => {
   });
 });
 
+describe('session store rearrangement', () => {
+  it('swaps positions through one action while preserving identity, edits and holes', async () => {
+    const harness = createHarness();
+    await harness.store
+      .getState()
+      .importFiles([
+        makeFile('uno.jpg'),
+        makeFile('dos.jpg'),
+        makeFile('tres.jpg'),
+      ]);
+    const [firstId, secondId, thirdId] = Object.keys(
+      harness.store.getState().characters,
+    );
+
+    harness.store.getState().selectCharacter(firstId!);
+    harness.store.getState().selectCharacter(secondId!);
+    harness.store.getState().deselectCharacter(secondId!);
+    harness.store.getState().selectCharacter(secondId!);
+    harness.store.getState().selectCharacter(thirdId!);
+    harness.store.getState().selectCharacter(firstId!);
+    harness.store.getState().setCharacterName(secondId!, '  José Peña  ');
+    harness.store
+      .getState()
+      .setCharacterFraming(secondId!, { x: 0.4, y: 0.6 }, 2);
+
+    let state = harness.store.getState();
+    expect(state.selectionNotice).toBe('Este personaje ya está seleccionado.');
+    expect(state.slots.slice(0, 4)).toEqual([firstId, secondId, thirdId, null]);
+    const charactersBefore = state.characters;
+
+    harness.store.getState().swapSlots(0, 2);
+    state = harness.store.getState();
+    expect(state.slots.slice(0, 4)).toEqual([thirdId, secondId, firstId, null]);
+    expect(state.characters).toBe(charactersBefore);
+    expect(state.characters[secondId!]?.name).toBe('  José Peña  ');
+    expect(state.characters[secondId!]?.focalPoint).toEqual({
+      x: 0.4,
+      y: 0.6,
+    });
+    expect(state.characters[secondId!]?.zoom).toBe(2);
+    expect(state.selectionNotice).toBeNull();
+    expect(state.activeCharacterId).toBe(firstId);
+
+    harness.store.getState().swapSlots(0, 3);
+    state = harness.store.getState();
+    expect(state.slots.slice(0, 4)).toEqual([null, secondId, firstId, thirdId]);
+
+    const slotsBeforeNoOps = state.slots;
+    harness.store.getState().swapSlots(1, 1);
+    harness.store.getState().swapSlots(-1, 1);
+    harness.store.getState().swapSlots(0, state.slots.length);
+    harness.store.getState().swapSlots(0.5, 1);
+    expect(harness.store.getState().slots).toBe(slotsBeforeNoOps);
+
+    harness.store.getState().swapSlots(0, 3);
+    harness.store.getState().swapSlots(0, 2);
+    state = harness.store.getState();
+    expect(state.slots.slice(0, 4)).toEqual([firstId, secondId, thirdId, null]);
+  });
+});
+
 describe('session store framing', () => {
   it('stores framing changes immediately, clamps them and resets', async () => {
     const harness = createHarness();

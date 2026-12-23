@@ -13,6 +13,7 @@ import {
   listSelectedCharacters,
   selectAllCharactersInSlots,
   selectCharacterInSlots,
+  swapSlots,
 } from './session';
 
 describe('session slot rules', () => {
@@ -172,5 +173,28 @@ describe('session slot rules', () => {
       'character-a',
     ]);
     expect(slots).toEqual(['character-b', null, 'character-older', null]);
+  });
+
+  it('swaps two positions without mutating the source slots', () => {
+    const slots: (string | null)[] = ['a', 'b', 'c', 'd'];
+
+    const swapped = swapSlots(slots, 0, 2);
+
+    expect(swapped).toEqual(['c', 'b', 'a', 'd']);
+    expect(swapped).not.toBe(slots);
+    expect(slots).toEqual(['a', 'b', 'c', 'd']);
+    expect(swapSlots(swapped, 0, 2)).toEqual(slots);
+  });
+
+  it('swaps occupied and empty positions and ignores invalid or no-op swaps', () => {
+    const slots: (string | null)[] = ['a', null, 'c', null];
+
+    expect(swapSlots(slots, 0, 1)).toEqual([null, 'a', 'c', null]);
+    expect(swapSlots(slots, 1, 3)).toEqual(['a', null, 'c', null]);
+    expect(swapSlots(slots, 0, 0)).toBe(slots);
+    expect(swapSlots(slots, -1, 1)).toBe(slots);
+    expect(swapSlots(slots, 0, slots.length)).toBe(slots);
+    expect(swapSlots(slots, 0.5, 1)).toBe(slots);
+    expect(swapSlots(slots, Number.NaN, 1)).toBe(slots);
   });
 });

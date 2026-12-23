@@ -182,3 +182,29 @@ export function deselectCharacterInSlots(
 ): (string | null)[] {
   return slots.map((slot) => (slot === characterId ? null : slot));
 }
+
+export function swapSlots(
+  slots: (string | null)[],
+  fromIndex: number,
+  toIndex: number,
+): (string | null)[] {
+  if (
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= slots.length ||
+    toIndex >= slots.length
+  ) {
+    return slots;
+  }
+
+  const nextSlots = [...slots];
+  const fromCharacterId = nextSlots[fromIndex] ?? null;
+  const toCharacterId = nextSlots[toIndex] ?? null;
+  nextSlots[fromIndex] = toCharacterId;
+  nextSlots[toIndex] = fromCharacterId;
+
+  return nextSlots;
+}

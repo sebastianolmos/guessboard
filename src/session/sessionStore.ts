@@ -29,6 +29,7 @@ import {
   listCharactersNewestFirst,
   selectAllCharactersInSlots,
   selectCharacterInSlots,
+  swapSlots,
   type CharacterRecord,
   type FocalPoint,
   type ImageRecord,
@@ -113,6 +114,7 @@ export interface SessionState {
   deselectCharacter: (characterId: string) => void;
   selectAllCharacters: () => void;
   deselectAllCharacters: () => void;
+  swapSlots: (fromIndex: number, toIndex: number) => void;
   replaceCharacter: (characterId: string, file: File) => Promise<void>;
   removeCharacter: (characterId: string) => void;
   setCharacterFraming: (
@@ -480,6 +482,20 @@ export function createSessionStore(
 
         set({
           slots: createMainSlots(current.slots.length),
+          selectionNotice: null,
+        });
+      },
+
+      swapSlots(fromIndex, toIndex) {
+        const current = get();
+        const nextSlots = swapSlots(current.slots, fromIndex, toIndex);
+
+        if (nextSlots === current.slots) {
+          return;
+        }
+
+        set({
+          slots: nextSlots,
           selectionNotice: null,
         });
       },

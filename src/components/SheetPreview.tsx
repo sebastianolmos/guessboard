@@ -1,3 +1,24 @@
+import {
+  useCallback,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type SVGProps,
+} from 'react';
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
 import styles from '../App.module.css';
 import { GUESSBOARD_CROP_TARGETS, calculateFraming } from '../domain/crop';
 import {
@@ -21,6 +42,7 @@ import { GUESSBOARD_TEMPLATE, type SheetSide } from '../domain/template';
 const SHEET_FONT_FAMILY = 'Helvetica, Arial, sans-serif';
 const SHEET_BLOCKER_FONT_SIZE_PT = 6;
 const SHEET_PLACEHOLDER_FONT_SIZE_PT = 6;
+const DRAG_CLICK_SUPPRESSION_MS = 400;
 const BLOCKER_SHEET_MESSAGES: Record<LabelFitBlockerKind, string> = {
   blank: 'Nombre vacío',
   'missing-glyphs': 'No imprimible',
@@ -37,79 +59,267 @@ interface SheetPreviewProps {
   slots: readonly (string | null)[];
   characters: Record<string, CharacterRecord>;
   images: Record<string, ImageRecord>;
+  selectedPosition: number | null;
+  onSelectPosition: (positionIndex: number) => void;
+  onSwapPositions: (fromIndex: number, toIndex: number) => void;
+  onCancelSelection: () => void;
+  onDragStart: () => void;
+  onDragCancel: () => void;
 }
 
 interface SheetGridProps {
   grid: SceneGrid;
   characters: Record<string, CharacterRecord>;
   images: Record<string, ImageRecord>;
+  selectedPosition?: number | null;
+  onSelectPosition?: (positionIndex: number) => void;
 }
 
 interface SheetCellProps {
   cell: SceneCell;
   characters: Record<string, CharacterRecord>;
   images: Record<string, ImageRecord>;
+  interactive?: boolean;
+  selected?: boolean;
+  onSelectPosition?: (positionIndex: number) => void;
 }
+
+function getPositionIndex(data: unknown): number | null {
+  if (typeof data !== 'object' || data === null) {
+    return null;
+  }
+
+  const value = (data as { positionIndex?: unknown }).positionIndex;
+
+  return typeof value === 'number' && Number.isInteger(value) ? value : null;
+}
+
+const DND_ACCESSIBILITY: {
+  screenReaderInstructions: { draggable: string };
+  announcements: Announcements;
+} = {
+  screenReaderInstructions: {
+    draggable:
+      'Para mover una casilla con el teclado, selecciónala con Intro o Espacio y elige otra casilla principal. Con ratón, arrástrala; en pantalla táctil, mantén pulsada la casilla.',
+  },
+  announcements: {
+    onDragStart({ active }) {
+      const positionIndex = getPositionIndex(active.data.current);
+
+      return positionIndex === null
+        ? undefined
+        : `Arrastrando la posición ${positionIndex + 1}.`;
+    },
+    onDragOver({ active, over }) {
+      const positionIndex = getPositionIndex(active.data.current);
+      const overPositionIndex = over
+        ? getPositionIndex(over.data.current)
+        : null;
+
+      return positionIndex !== null &&
+        overPositionIndex !== null &&
+        positionIndex !== overPositionIndex
+        ? `Posición ${positionIndex + 1} sobre la posición ${overPositionIndex + 1}.`
+        : undefined;
+    },
+    onDragEnd({ active, over }) {
+      const positionIndex = getPositionIndex(active.data.current);
+      const overPositionIndex = over
+        ? getPositionIndex(over.data.current)
+        : null;
+
+      if (
+        positionIndex === null ||
+        overPositionIndex === null ||
+        positionIndex === overPositionIndex
+      ) {
+        return 'Movimiento cancelado. Las posiciones no han cambiado.';
+      }
+
+      return `Intercambiadas las posiciones ${positionIndex + 1} y ${overPositionIndex + 1}.`;
+    },
+    onDragCancel({ active }) {
+      const positionIndex = getPositionIndex(active.data.current);
+
+      return positionIndex === null
+        ? 'Movimiento cancelado. Las posiciones no han cambiado.'
+        : `Movimiento cancelado en la posición ${positionIndex + 1}. Las posiciones no han cambiado.`;
+    },
+  },
+};
 
 export function SheetPreview({
   side,
   slots,
   characters,
   images,
+  selectedPosition,
+  onSelectPosition,
+  onSwapPositions,
+  onCancelSelection,
+  onDragStart,
+  onDragCancel,
 }: SheetPreviewProps) {
   const scene = createSheetScene(GUESSBOARD_TEMPLATE, side, { main: slots });
   const sideDescription = SIDE_DESCRIPTIONS[side];
+  const [draggedPosition, setDraggedPosition] = useState<number | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const sensors = useSensors(
+    useSensor(MouseSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 220, tolerance: 8 },
+    }),
+  );
+  const draggedCharacterId =
+    draggedPosition !== null ? (slots[draggedPosition] ?? null) : null;
+  const draggedCharacter = draggedCharacterId
+    ? characters[draggedCharacterId]
+    : undefined;
+  const draggedImage = draggedCharacter
+    ? images[draggedCharacter.imageId]
+    : undefined;
+
+  function handleDragStart(event: DragStartEvent) {
+    const positionIndex = getPositionIndex(event.active.data.current);
+
+    if (positionIndex === null) {
+      return;
+    }
+
+    setDraggedPosition(positionIndex);
+    onDragStart();
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const fromIndex = getPositionIndex(event.active.data.current);
+    const toIndex = event.over
+      ? getPositionIndex(event.over.data.current)
+      : null;
+
+    setDraggedPosition(null);
+    suppressClickUntilRef.current = Date.now() + DRAG_CLICK_SUPPRESSION_MS;
+
+    if (fromIndex === null || toIndex === null || fromIndex === toIndex) {
+      onDragCancel();
+      return;
+    }
+
+    onSwapPositions(fromIndex, toIndex);
+  }
+
+  function handleDragCancel() {
+    setDraggedPosition(null);
+    suppressClickUntilRef.current = Date.now() + DRAG_CLICK_SUPPRESSION_MS;
+    onDragCancel();
+  }
+
+  function handleSheetClickCapture(event: ReactMouseEvent<SVGSVGElement>) {
+    if (Date.now() < suppressClickUntilRef.current) {
+      suppressClickUntilRef.current = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
 
   return (
-    <figure className={styles.sheetPreview}>
-      <figcaption className={styles.sheetPreviewHeader}>
-        <span className={styles.previewLabel}>Vista previa de la lámina</span>
-        <span className={styles.sheetCaption}>
-          Lado {sideDescription} · página {scene.page} de 2
-        </span>
-      </figcaption>
-      <div className={styles.sheetFrame}>
-        <svg
-          className={styles.sheetCanvas}
-          viewBox={`0 0 ${scene.sheet.width} ${scene.sheet.height}`}
-          style={{
-            aspectRatio: `${scene.sheet.width} / ${scene.sheet.height}`,
-          }}
-          role="group"
-          aria-label={`Lámina lado ${sideDescription}`}
-          data-testid="sheet-preview"
-          data-side={side}
-          data-sheet-width={scene.sheet.width}
-          data-sheet-height={scene.sheet.height}
-        >
-          <rect
-            x={0}
-            y={0}
-            width={scene.sheet.width}
-            height={scene.sheet.height}
-            fill="#ffffff"
-            stroke="#94a3b8"
-            strokeWidth={0.2}
-          />
-          <SheetGrid
-            grid={scene.main}
-            characters={characters}
-            images={images}
-          />
-          <SheetGrid
-            grid={scene.secret}
-            characters={characters}
-            images={images}
-          />
-          <GridBorders grid={scene.main} />
-          <GridBorders grid={scene.secret} />
-        </svg>
-      </div>
-    </figure>
+    <DndContext
+      sensors={sensors}
+      accessibility={DND_ACCESSIBILITY}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+    >
+      <figure className={styles.sheetPreview}>
+        <figcaption className={styles.sheetPreviewHeader}>
+          <span className={styles.previewLabel}>Vista previa de la lámina</span>
+          <span className={styles.sheetCaption}>
+            Lado {sideDescription} · página {scene.page} de 2
+          </span>
+        </figcaption>
+        <div className={styles.sheetFrame}>
+          <svg
+            className={styles.sheetCanvas}
+            viewBox={`0 0 ${scene.sheet.width} ${scene.sheet.height}`}
+            style={{
+              aspectRatio: `${scene.sheet.width} / ${scene.sheet.height}`,
+            }}
+            role="group"
+            aria-label={`Lámina lado ${sideDescription}`}
+            data-testid="sheet-preview"
+            data-side={side}
+            data-sheet-width={scene.sheet.width}
+            data-sheet-height={scene.sheet.height}
+            onClickCapture={handleSheetClickCapture}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && selectedPosition !== null) {
+                event.preventDefault();
+                onCancelSelection();
+              }
+            }}
+          >
+            <rect
+              x={0}
+              y={0}
+              width={scene.sheet.width}
+              height={scene.sheet.height}
+              fill="#ffffff"
+              stroke="#94a3b8"
+              strokeWidth={0.2}
+            />
+            <SheetGrid
+              grid={scene.main}
+              characters={characters}
+              images={images}
+              selectedPosition={selectedPosition}
+              onSelectPosition={onSelectPosition}
+            />
+            <SheetGrid
+              grid={scene.secret}
+              characters={characters}
+              images={images}
+            />
+            <GridBorders grid={scene.main} />
+            <GridBorders grid={scene.secret} />
+          </svg>
+        </div>
+      </figure>
+      <DragOverlay dropAnimation={null}>
+        {draggedPosition !== null ? (
+          <div className={styles.sheetDragOverlay}>
+            {draggedImage ? (
+              <img
+                className={styles.sheetDragOverlayImage}
+                src={draggedImage.thumbnailUrl}
+                alt=""
+                draggable={false}
+              />
+            ) : null}
+            <span className={styles.sheetDragOverlayPosition}>
+              Posición {draggedPosition + 1}
+            </span>
+            <strong className={styles.sheetDragOverlayName}>
+              {draggedCharacter
+                ? getCharacterDisplayName(draggedCharacter.name)
+                : 'Vacío'}
+            </strong>
+          </div>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
   );
 }
 
-function SheetGrid({ grid, characters, images }: SheetGridProps) {
+function SheetGrid({
+  grid,
+  characters,
+  images,
+  selectedPosition = null,
+  onSelectPosition,
+}: SheetGridProps) {
+  const interactive = grid.kind === 'main' && onSelectPosition !== undefined;
+
   return (
     <g data-testid={`sheet-grid-${grid.kind}`} data-grid={grid.kind}>
       {grid.cells.map((cell) => (
@@ -118,6 +328,9 @@ function SheetGrid({ grid, characters, images }: SheetGridProps) {
           cell={cell}
           characters={characters}
           images={images}
+          interactive={interactive}
+          selected={interactive && selectedPosition === cell.index}
+          onSelectPosition={onSelectPosition}
         />
       ))}
     </g>
@@ -144,7 +357,14 @@ function GridBorders({ grid }: { grid: SceneGrid }) {
   );
 }
 
-function SheetCell({ cell, characters, images }: SheetCellProps) {
+function SheetCell({
+  cell,
+  characters,
+  images,
+  interactive = false,
+  selected = false,
+  onSelectPosition,
+}: SheetCellProps) {
   const character = cell.characterId ? characters[cell.characterId] : undefined;
   const image = character ? images[character.imageId] : undefined;
   const nameFit = character ? evaluateNameFit(character.name) : null;
@@ -196,16 +416,80 @@ function SheetCell({ cell, characters, images }: SheetCellProps) {
     cell.image,
     SHEET_PLACEHOLDER_FONT_SIZE_PT,
   );
+  const draggableEnabled = interactive && Boolean(character);
+  const {
+    listeners,
+    setNodeRef: setDraggableNodeRef,
+    isDragging,
+  } = useDraggable({
+    id: `sheet-${cell.kind}-${cell.index}`,
+    data: { positionIndex: cell.index },
+    disabled: !draggableEnabled,
+  });
+  const { setNodeRef: setDroppableNodeRef, isOver } = useDroppable({
+    id: `sheet-${cell.kind}-${cell.index}`,
+    data: { positionIndex: cell.index },
+    disabled: !interactive,
+  });
+  const setNodeRef = useCallback(
+    (node: SVGGElement | null) => {
+      if (!interactive) {
+        return;
+      }
+
+      const element = node as unknown as HTMLElement | null;
+      setDroppableNodeRef(element);
+      setDraggableNodeRef(draggableEnabled ? element : null);
+    },
+    [draggableEnabled, interactive, setDraggableNodeRef, setDroppableNodeRef],
+  );
+  const activatorProps = (
+    draggableEnabled && listeners ? listeners : {}
+  ) as SVGProps<SVGGElement>;
+  const cellClassName = [
+    styles.sheetCell,
+    interactive ? styles.sheetCellInteractive : '',
+    selected ? styles.sheetCellSelected : '',
+    isDragging ? styles.sheetCellDragging : '',
+    isOver && !isDragging ? styles.sheetCellOver : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
+    if (!interactive) {
+      return;
+    }
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      onSelectPosition?.(cell.index);
+    }
+  };
 
   return (
     <g
-      role="group"
+      ref={setNodeRef}
+      role={interactive ? 'button' : 'group'}
+      tabIndex={interactive ? 0 : undefined}
       aria-label={accessibleLabel}
+      aria-pressed={interactive ? selected : undefined}
+      aria-describedby={interactive ? 'sheet-rearrange-help' : undefined}
+      className={cellClassName}
+      onClick={interactive ? () => onSelectPosition?.(cell.index) : undefined}
+      onKeyDown={interactive ? handleKeyDown : undefined}
+      {...activatorProps}
       data-cell-kind={cell.kind}
       data-cell-index={cell.index}
       data-main-position={cell.mainPosition}
       data-character-id={character?.id ?? ''}
       data-cell-status={status}
+      data-swap-source={interactive ? (selected ? 'true' : 'false') : undefined}
+      data-draggable={
+        interactive ? (draggableEnabled ? 'true' : 'false') : undefined
+      }
+      data-drop-target={
+        interactive ? (isOver && !isDragging ? 'true' : 'false') : undefined
+      }
       data-label-x={cell.label.x}
       data-label-y={cell.label.y}
       data-label-width={cell.label.width}
@@ -313,6 +597,45 @@ function SheetCell({ cell, characters, images }: SheetCellProps) {
             </text>
           </g>
         ) : null
+      ) : null}
+
+      {interactive ? (
+        <>
+          {selected || isOver ? (
+            <rect
+              data-role="cell-swap-highlight"
+              x={cell.cell.x}
+              y={cell.cell.y}
+              width={cell.cell.width}
+              height={cell.cell.height}
+              fill={selected ? '#2563eb' : '#16a34a'}
+              fillOpacity={0.14}
+              stroke={selected ? '#1d4ed8' : '#15803d'}
+              strokeWidth={0.7}
+              pointerEvents="none"
+            />
+          ) : null}
+          <rect
+            data-role="cell-swap-surface"
+            x={cell.cell.x}
+            y={cell.cell.y}
+            width={cell.cell.width}
+            height={cell.cell.height}
+            fill="transparent"
+            pointerEvents="all"
+          />
+          <rect
+            data-role="cell-focus-ring"
+            className={styles.sheetCellFocusRing}
+            x={cell.cell.x + 0.35}
+            y={cell.cell.y + 0.35}
+            width={Math.max(cell.cell.width - 0.7, 0)}
+            height={Math.max(cell.cell.height - 0.7, 0)}
+            fill="none"
+            strokeWidth={0.7}
+            pointerEvents="none"
+          />
+        </>
       ) : null}
     </g>
   );

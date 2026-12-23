@@ -1796,6 +1796,325 @@ describe('Sheet preview', () => {
   });
 });
 
+describe('Sheet rearrangement', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function importSelectedAndOpenSheet(names: readonly string[]) {
+    const harness = createAppHarness();
+    renderApp(harness);
+    fireEvent.change(getImportInput(), {
+      target: {
+        files: names.map((name) => makeFile(`${name}.jpg`)),
+      },
+    });
+
+    for (const name of names) {
+      await screen.findByRole('heading', { level: 4, name });
+    }
+
+    for (const name of names) {
+      fireEvent.click(
+        screen.getByRole('button', { name: `Seleccionar a ${name}` }),
+      );
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    return harness;
+  }
+
+  function getSheetPreview(): Element {
+    return screen.getByTestId('sheet-preview');
+  }
+
+  function mainCell(container: Element, index: number): SVGElement {
+    const cell = container.querySelector(
+      `[data-cell-kind="main"][data-cell-index="${index}"]`,
+    );
+
+    if (!cell) {
+      throw new Error(`No main cell found at index ${index}.`);
+    }
+
+    return cell as SVGElement;
+  }
+
+  function secretCellForPosition(
+    container: Element,
+    mainPosition: number,
+  ): Element {
+    const cell = container.querySelector(
+      `[data-cell-kind="secret"][data-main-position="${mainPosition}"]`,
+    );
+
+    if (!cell) {
+      throw new Error(
+        `No secret cell found for main position ${mainPosition}.`,
+      );
+    }
+
+    return cell;
+  }
+
+  function expectSwappedMappings(
+    expectedFirstCharacterId: string,
+    expectedSecondCharacterId: string,
+    firstLabel: string,
+    secondLabel: string,
+  ) {
+    const sheet = getSheetPreview();
+    const firstMain = mainCell(sheet, 0);
+    const secondMain = mainCell(sheet, 1);
+    const firstSecret = secretCellForPosition(sheet, 1);
+    const secondSecret = secretCellForPosition(sheet, 2);
+
+    expect(firstMain).toHaveAttribute(
+      'data-character-id',
+      expectedFirstCharacterId,
+    );
+    expect(secondMain).toHaveAttribute(
+      'data-character-id',
+      expectedSecondCharacterId,
+    );
+    expect(firstSecret).toHaveAttribute(
+      'data-character-id',
+      expectedFirstCharacterId,
+    );
+    expect(secondSecret).toHaveAttribute(
+      'data-character-id',
+      expectedSecondCharacterId,
+    );
+    expect(
+      firstSecret.querySelector('[data-role="label-text"]'),
+    ).toHaveTextContent(firstLabel);
+    expect(
+      secondSecret.querySelector('[data-role="label-text"]'),
+    ).toHaveTextContent(secondLabel);
+  }
+
+  it('swaps positions through selection and keyboard on both sides and cancels cleanly', async () => {
+    const harness = await importSelectedAndOpenSheet(['ana', 'bruno', 'carla']);
+    const initialIds = harness.store.getState().slots.slice(0, 3);
+    const [anaId, brunoId, carlaId] = initialIds as [string, string, string];
+    const blueSheet = getSheetPreview();
+    const firstBlueCell = mainCell(blueSheet, 0);
+    const secondBlueCell = mainCell(blueSheet, 1);
+
+    fireEvent.click(firstBlueCell);
+
+    expect(firstBlueCell).toHaveAttribute('aria-pressed', 'true');
+    expect(firstBlueCell).toHaveAttribute('data-swap-source', 'true');
+    expect(
+      screen.getByText(
+        /^Posición 1 \(ana\) seleccionada\. Elige otra casilla\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Abrir encuadre de ana' }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Cancelar selección' }),
+    ).toBeEnabled();
+
+    fireEvent.keyDown(firstBlueCell, { key: 'Escape' });
+
+    expect(harness.store.getState().slots.slice(0, 3)).toEqual(initialIds);
+    expect(firstBlueCell).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.getByText(
+        /^Selección cancelada\. Las posiciones no han cambiado\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Cancelar selección' }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Abrir encuadre' }),
+    ).toBeDisabled();
+
+    fireEvent.click(firstBlueCell);
+    fireEvent.click(firstBlueCell);
+
+    expect(harness.store.getState().slots.slice(0, 3)).toEqual(initialIds);
+
+    fireEvent.click(firstBlueCell);
+    fireEvent.click(secondBlueCell);
+
+    expect(harness.store.getState().slots.slice(0, 3)).toEqual([
+      brunoId,
+      anaId,
+      carlaId,
+    ]);
+    expect(
+      screen.getByText(
+        /^Intercambiadas la posición 1 \(ana\) y la posición 2 \(bruno\)\./,
+      ),
+    ).toBeInTheDocument();
+    expect(secondBlueCell).toHaveAttribute('aria-pressed', 'false');
+    expectSwappedMappings(brunoId, anaId, 'bruno', 'ana');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    expect(getSheetPreview()).toHaveAttribute('data-side', 'red');
+    expectSwappedMappings(brunoId, anaId, 'bruno', 'ana');
+
+    const redSheet = getSheetPreview();
+    const firstRedCell = mainCell(redSheet, 0);
+    const secondRedCell = mainCell(redSheet, 1);
+    firstRedCell.focus();
+    expect(firstRedCell).toHaveFocus();
+    expect(fireEvent.keyDown(firstRedCell, { key: 'Enter' })).toBe(false);
+    expect(firstRedCell).toHaveAttribute('data-swap-source', 'true');
+    secondRedCell.focus();
+    expect(secondRedCell).toHaveFocus();
+    expect(fireEvent.keyDown(secondRedCell, { key: ' ' })).toBe(false);
+
+    expect(harness.store.getState().slots.slice(0, 3)).toEqual(initialIds);
+    expect(secondRedCell).toHaveFocus();
+    expect(firstRedCell).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.getByText(
+        /^Intercambiadas la posición 1 \(bruno\) y la posición 2 \(ana\)\./,
+      ),
+    ).toBeInTheDocument();
+    expectSwappedMappings(anaId, brunoId, 'ana', 'bruno');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lado azul' }));
+    expectSwappedMappings(anaId, brunoId, 'ana', 'bruno');
+  });
+
+  it('preserves holes when swapping occupied and empty positions', async () => {
+    const harness = await importSelectedAndOpenSheet(['foto']);
+    const characterId = harness.store.getState().slots[0]!;
+    let sheet = getSheetPreview();
+
+    fireEvent.click(mainCell(sheet, 0));
+    fireEvent.click(mainCell(sheet, 1));
+
+    expect(harness.store.getState().slots[0]).toBeNull();
+    expect(harness.store.getState().slots[1]).toBe(characterId);
+    expect(
+      screen.getByText(
+        /^Intercambiadas la posición 1 \(foto\) y la posición 2 vacía\./,
+      ),
+    ).toBeInTheDocument();
+    expect(mainCell(sheet, 0)).toHaveAttribute('data-cell-status', 'empty');
+    expect(mainCell(sheet, 0)).toHaveAttribute('data-character-id', '');
+    expect(mainCell(sheet, 1)).toHaveAttribute(
+      'data-character-id',
+      characterId,
+    );
+    expect(secretCellForPosition(sheet, 1)).toHaveAttribute(
+      'data-character-id',
+      '',
+    );
+    expect(secretCellForPosition(sheet, 2)).toHaveAttribute(
+      'data-character-id',
+      characterId,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    sheet = getSheetPreview();
+    expect(mainCell(sheet, 0)).toHaveAttribute('data-character-id', '');
+    expect(mainCell(sheet, 1)).toHaveAttribute(
+      'data-character-id',
+      characterId,
+    );
+    expect(secretCellForPosition(sheet, 1)).toHaveAttribute(
+      'data-character-id',
+      '',
+    );
+    expect(secretCellForPosition(sheet, 2)).toHaveAttribute(
+      'data-character-id',
+      characterId,
+    );
+
+    fireEvent.click(mainCell(sheet, 0));
+    expect(screen.getByText(/^Posición 1 vacía seleccionada/)).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Abrir encuadre' }),
+    ).toBeDisabled();
+    fireEvent.click(mainCell(sheet, 1));
+
+    expect(harness.store.getState().slots[0]).toBe(characterId);
+    expect(harness.store.getState().slots[1]).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lado azul' }));
+    sheet = getSheetPreview();
+    expect(mainCell(sheet, 0)).toHaveAttribute(
+      'data-character-id',
+      characterId,
+    );
+    expect(mainCell(sheet, 1)).toHaveAttribute('data-character-id', '');
+
+    fireEvent.click(mainCell(sheet, 2));
+    fireEvent.click(mainCell(sheet, 3));
+
+    const slotsAfterEmptySwap = harness.store.getState().slots;
+    expect(
+      screen.getByText(
+        'Ambas posiciones están vacías; no hay cambios que aplicar.',
+      ),
+    ).toBeInTheDocument();
+    expect(harness.store.getState().slots).toBe(slotsAfterEmptySwap);
+  });
+
+  it('reopens framing and name editing by character ID after swaps', async () => {
+    const harness = await importSelectedAndOpenSheet(['ana', 'bruno']);
+    const [anaId, brunoId] = harness.store.getState().slots as [string, string];
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    fireEvent.click(screen.getByRole('button', { name: 'Posición 1: ana' }));
+    const rawName = '  José Peña  ';
+    fireEvent.change(screen.getByLabelText('Nombre completo'), {
+      target: { value: rawName },
+    });
+    fireEvent.change(screen.getByLabelText('Zoom'), {
+      target: { value: '2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Posición 2: bruno' }));
+    expect(
+      screen.getByRole('heading', { name: 'Encuadre de bruno' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+
+    const sheet = getSheetPreview();
+    fireEvent.click(mainCell(sheet, 0));
+    fireEvent.click(mainCell(sheet, 1));
+    expect(harness.store.getState().slots.slice(0, 2)).toEqual([
+      brunoId,
+      anaId,
+    ]);
+
+    const anaCell = mainCell(sheet, 1);
+    expect(anaCell).toHaveAttribute('data-character-id', anaId);
+    expect(anaCell.querySelector('[data-role="label-text"]')).toHaveTextContent(
+      'José Peña',
+    );
+    fireEvent.click(anaCell);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Abrir encuadre de José Peña' }),
+    );
+
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    expect(harness.store.getState().activeCharacterId).toBe(anaId);
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue(rawName);
+    expect(screen.getByLabelText('Zoom')).toHaveValue('2');
+    expect(
+      screen.getByRole('heading', { name: 'Encuadre de José Peña' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Posición 1: bruno' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Posición 2: José Peña' }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('Gallery keyboard focus', () => {
   beforeEach(() => {
     vi.clearAllMocks();

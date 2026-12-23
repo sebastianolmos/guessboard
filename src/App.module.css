@@ -921,6 +921,38 @@
   font-weight: 600;
 }
 
+.sheetRearrangeCard {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  background: #f8fbff;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+.sheetSelection {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: #ffffff;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.75rem;
+}
+
+.sheetSelection .inlineStatus {
+  min-height: 4.5em;
+}
+
+.sheetSelectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sheetSelectionActions > * {
+  flex: 1 1 10rem;
+}
+
 .sheetPreview {
   display: grid;
   gap: 0.5rem;
@@ -958,6 +990,77 @@
 .sheetCellImage {
   display: block;
   overflow: hidden;
+}
+
+.sheetCell {
+  outline: none;
+}
+
+.sheetCellInteractive {
+  cursor: grab;
+}
+
+.sheetCellInteractive:active {
+  cursor: grabbing;
+}
+
+.sheetCellInteractive:focus {
+  outline: none;
+}
+
+.sheetCellFocusRing {
+  stroke: transparent;
+}
+
+.sheetCellInteractive:focus-visible .sheetCellFocusRing {
+  stroke: var(--ink);
+}
+
+.sheetCellSelected {
+  cursor: pointer;
+}
+
+.sheetCellDragging {
+  opacity: 0.45;
+}
+
+.sheetDragOverlay {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.15rem 0.5rem;
+  max-width: 14rem;
+  min-width: 7rem;
+  padding: 0.5rem 0.65rem;
+  background: #ffffff;
+  border: 2px solid var(--accent-strong);
+  border-radius: 0.75rem;
+  box-shadow: 0 0.75rem 1.5rem rgb(23 37 84 / 20%);
+  pointer-events: none;
+  cursor: grabbing;
+}
+
+.sheetDragOverlayImage {
+  grid-row: 1 / span 2;
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: cover;
+  pointer-events: none;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.sheetDragOverlayPosition {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.sheetDragOverlayName {
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  color: var(--ink);
 }
 
 .calibration {
