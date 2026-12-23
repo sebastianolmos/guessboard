@@ -602,7 +602,10 @@ export const ProjectArchivePanel = forwardRef<
               <p className={styles.dialogText}>
                 El borrador temporal vive en este navegador. Guarda un proyecto
                 para descargar un archivo .guessboard con todas las imágenes,
-                también las no seleccionadas, y abrirlo cuando quieras.
+                también las no seleccionadas, y abrirlo cuando quieras. Los
+                proyectos Sin tema mantienen el formato versión 1 compatible;
+                los proyectos con tema se guardan como versión 2 y las versiones
+                anteriores de GuessBoard no pueden abrirlos.
               </p>
             </section>
             <section className={styles.helpSection}>

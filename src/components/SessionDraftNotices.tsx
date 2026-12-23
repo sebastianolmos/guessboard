@@ -15,6 +15,9 @@ export function SessionDraftNotices({
   const draftStatus = useSessionStore((state) => state.draftStatus);
   const draftRecovered = useSessionStore((state) => state.draftRecovered);
   const draftError = useSessionStore((state) => state.draftError);
+  const draftPersistenceBlocked = useSessionStore(
+    (state) => state.draftPersistenceBlocked,
+  );
   const hasWork = useSessionStore(
     (state) =>
       Object.keys(state.images).length > 0 ||
@@ -118,7 +121,7 @@ export function SessionDraftNotices({
             {draftStatus === 'error' ||
             (draftStatus === 'unavailable' && hasWork) ? (
               <div className={styles.noticeActions}>
-                {draftStatus === 'error' ? (
+                {draftStatus === 'error' && !draftPersistenceBlocked ? (
                   <button
                     type="button"
                     className={styles.secondaryButton}

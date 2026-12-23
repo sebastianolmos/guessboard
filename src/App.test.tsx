@@ -2644,6 +2644,7 @@ describe('Sheet final export', () => {
       includeTitleBar: true,
       colorGridLines: true,
       title: 'GuessBoard',
+      theme: { id: 'none', revision: 1 },
     });
     expect(mockedDownloadPdf).not.toHaveBeenCalled();
 

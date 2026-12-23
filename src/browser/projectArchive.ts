@@ -4,6 +4,7 @@ import {
   DEFAULT_PROJECT_ARCHIVE_LIMITS,
   IMAGE_FORMAT_EXTENSIONS,
   PROJECT_ARCHIVE_FORMAT,
+  PROJECT_ARCHIVE_LEGACY_VERSION,
   PROJECT_ARCHIVE_MIME_TYPE,
   PROJECT_ARCHIVE_VERSION,
   PROJECT_IMAGE_DIRECTORY,
@@ -13,11 +14,18 @@ import {
   type ProjectArchiveLimits,
   type ProjectManifest,
   type ProjectManifestImage,
+  type ProjectManifestV1,
 } from '../domain/projectManifest';
 import {
   createSessionDraftSnapshot,
   type SessionDraftSource,
 } from '../domain/sessionDraft';
+import {
+  DEFAULT_SHEET_THEME,
+  SHEET_THEME_REVISION,
+  copySheetThemeSelection,
+  isSupportedSheetThemeSelection,
+} from '../domain/sheetTheme';
 
 export interface ParsedProjectArchive {
   manifest: ProjectManifest;
@@ -38,6 +46,14 @@ export async function createProjectArchive(
   savedAt: number = Date.now(),
 ): Promise<Blob> {
   const snapshot = createSessionDraftSnapshot(source, savedAt);
+  const theme = source.theme
+    ? copySheetThemeSelection(source.theme)
+    : { ...DEFAULT_SHEET_THEME };
+
+  if (!isSupportedSheetThemeSelection(theme)) {
+    throw new Error('Unsupported sheet theme.');
+  }
+
   const zip = new JSZip();
   const images: Record<string, ProjectManifestImage> = {};
   let imageIndex = 0;
@@ -58,9 +74,7 @@ export async function createProjectArchive(
     zip.file(path, bytes, { createFolders: false });
   }
 
-  const manifest: ProjectManifest = {
-    format: PROJECT_ARCHIVE_FORMAT,
-    version: PROJECT_ARCHIVE_VERSION,
+  const content = {
     name: projectName,
     savedAt: snapshot.savedAt,
     template: {
@@ -78,6 +92,19 @@ export async function createProjectArchive(
     colorGridLines: snapshot.colorGridLines,
     sheetTitle: snapshot.sheetTitle,
   };
+  const manifest: ProjectManifest | ProjectManifestV1 =
+    theme.id === 'none' && theme.revision === SHEET_THEME_REVISION
+      ? {
+          format: PROJECT_ARCHIVE_FORMAT,
+          version: PROJECT_ARCHIVE_LEGACY_VERSION,
+          ...content,
+        }
+      : {
+          format: PROJECT_ARCHIVE_FORMAT,
+          version: PROJECT_ARCHIVE_VERSION,
+          theme,
+          ...content,
+        };
 
   zip.file(PROJECT_MANIFEST_PATH, JSON.stringify(manifest, null, 2), {
     compression: 'DEFLATE',

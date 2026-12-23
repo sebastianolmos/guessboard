@@ -32,12 +32,14 @@ import {
   GALAXIA_SHEET_THEME,
   MISTERIO_SHEET_THEME,
   MISTERIO_THEME,
+  NEW_SESSION_SHEET_THEME,
   SHEET_THEME_CHOICES,
   STICKERS_SHEET_THEME,
   STICKERS_THEME,
   THEMED_SHEET_THEMES,
   UnsupportedSheetThemeError,
   buildThemedSheetPlan,
+  createNewSessionSheetTheme,
   getSheetThemeNameFont,
   getSheetThemeTitleFont,
   resolveSheetTheme,
@@ -130,6 +132,11 @@ describe('sheet theme resolution', () => {
     expect(resolveSheetTheme(DEFAULT_SHEET_THEME).kind).toBe('legacy');
     expect(getSheetThemeNameFont()).toBe('helvetica');
     expect(getSheetThemeTitleFont()).toBe('helvetica');
+    expect(createNewSessionSheetTheme()).toEqual({
+      id: 'mystery',
+      revision: 1,
+    });
+    expect(createNewSessionSheetTheme()).not.toBe(NEW_SESSION_SHEET_THEME);
 
     expect(resolveSheetTheme(MISTERIO_SHEET_THEME)).toMatchObject({
       kind: 'themed',

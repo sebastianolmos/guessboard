@@ -51,6 +51,15 @@ export interface SheetThemeSelection {
 
 export const SHEET_THEME_REVISION = 1;
 
+export const SHEET_THEME_IDS: readonly SheetThemeId[] = [
+  'mystery',
+  'explorers',
+  'stickers',
+  'galaxy',
+  'classic',
+  'none',
+];
+
 export const DEFAULT_SHEET_THEME: SheetThemeSelection = {
   id: 'none',
   revision: SHEET_THEME_REVISION,
@@ -60,6 +69,52 @@ export const MISTERIO_SHEET_THEME: SheetThemeSelection = {
   id: 'mystery',
   revision: SHEET_THEME_REVISION,
 };
+
+/**
+ * Reserved for GB-09 new-work initialization. Live creation keeps the legacy
+ * Sin tema setting until the picker and default are activated together.
+ */
+export const NEW_SESSION_SHEET_THEME: SheetThemeSelection =
+  MISTERIO_SHEET_THEME;
+
+export function createNewSessionSheetTheme(): SheetThemeSelection {
+  return {
+    id: NEW_SESSION_SHEET_THEME.id,
+    revision: NEW_SESSION_SHEET_THEME.revision,
+  };
+}
+
+export function isSheetThemeId(value: unknown): value is SheetThemeId {
+  return (
+    typeof value === 'string' &&
+    (SHEET_THEME_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function isSupportedSheetThemeSelection(
+  value: unknown,
+): value is SheetThemeSelection {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+
+  return (
+    keys.length === 2 &&
+    Object.hasOwn(record, 'id') &&
+    Object.hasOwn(record, 'revision') &&
+    isSheetThemeId(record.id) &&
+    record.revision === SHEET_THEME_REVISION
+  );
+}
+
+export function copySheetThemeSelection(
+  selection: SheetThemeSelection,
+): SheetThemeSelection {
+  return { id: selection.id, revision: selection.revision };
+}
 
 export const EXPLORADORES_SHEET_THEME: SheetThemeSelection = {
   id: 'explorers',

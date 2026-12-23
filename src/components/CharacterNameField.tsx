@@ -11,6 +11,7 @@ import {
   getCharacterDisplayName,
   type CharacterRecord,
 } from '../domain/session';
+import { getSheetThemeNameFont } from '../domain/sheetTheme';
 import { useSessionStore } from '../session/sessionContext';
 import { Icon } from './Icon';
 
@@ -29,13 +30,18 @@ export function CharacterNameField({
   headingId,
 }: CharacterNameFieldProps) {
   const setCharacterName = useSessionStore((state) => state.setCharacterName);
+  const theme = useSessionStore((state) => state.theme);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(character.name);
   const inputRef = useRef<HTMLInputElement>(null);
   const editingRef = useRef(false);
   const returnFocusRef = useRef(false);
   const displayName = getCharacterDisplayName(character.name);
-  const fit = evaluateNameFit(isEditing ? draft : character.name);
+  const fit = evaluateNameFit(
+    isEditing ? draft : character.name,
+    undefined,
+    getSheetThemeNameFont(theme),
+  );
   const issue = getInlineNameIssue(fit);
   const editTriggerId = `name-edit-${character.id}`;
   const editHintId = `name-edit-hint-${character.id}`;

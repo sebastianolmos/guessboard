@@ -8,6 +8,7 @@ import {
   getSelectedCount,
 } from '../domain/session';
 import { evaluateSheetTitle } from '../domain/sheetDrawing';
+import { resolveSheetTheme } from '../domain/sheetTheme';
 import type { SheetSide } from '../domain/template';
 import { SHEET_PDF_FILENAME, createSheetPdf } from '../pdf/sheetPdf';
 import { useSessionStore } from '../session/sessionContext';
@@ -35,6 +36,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
   const slots = useSessionStore((state) => state.slots);
   const visibleSide = useSessionStore((state) => state.visibleSide);
   const setVisibleSide = useSessionStore((state) => state.setVisibleSide);
+  const theme = useSessionStore((state) => state.theme);
   const includeCutMarks = useSessionStore((state) => state.includeCutMarks);
   const includeTitleBar = useSessionStore((state) => state.includeTitleBar);
   const colorGridLines = useSessionStore((state) => state.colorGridLines);
@@ -76,8 +78,13 @@ export function SheetView({ headingRef }: SheetViewProps) {
     'idle' | 'working' | 'done' | 'error'
   >('idle');
   const selectedCount = getSelectedCount(slots);
-  const readiness = deriveReadiness(slots, characters, images);
-  const titleFit = evaluateSheetTitle(sheetTitle);
+  const readiness = deriveReadiness(slots, characters, images, theme);
+  const resolvedTheme = resolveSheetTheme(theme);
+  const titleFit = evaluateSheetTitle(
+    sheetTitle,
+    undefined,
+    resolvedTheme.titleFont,
+  );
   const titleExportReady = !includeTitleBar || titleFit.fits;
   const exportReady = readiness.ready && titleExportReady;
   const nameBlockedEntries = readiness.characters.filter(
@@ -220,6 +227,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
         includeTitleBar,
         colorGridLines,
         title: sheetTitle,
+        theme,
       });
       downloadPdf(pdfBytes, SHEET_PDF_FILENAME);
       setExportStatus('done');
@@ -264,6 +272,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
       includeTitleBar={includeTitleBar}
       colorGridLines={colorGridLines}
       title={sheetTitle}
+      theme={theme}
     />
   );
 

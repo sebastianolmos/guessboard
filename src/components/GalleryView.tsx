@@ -56,6 +56,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   const images = useSessionStore((state) => state.images);
   const characters = useSessionStore((state) => state.characters);
   const slots = useSessionStore((state) => state.slots);
+  const theme = useSessionStore((state) => state.theme);
   const importReport = useSessionStore((state) => state.importReport);
   const pendingReplacements = useSessionStore(
     (state) => state.pendingReplacements,
@@ -121,7 +122,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
   const selectedCount = getSelectedCount(slots);
   const remaining = MAIN_SLOT_COUNT - selectedCount;
   const nextEmptyIndex = slots.indexOf(null);
-  const readiness = deriveReadiness(slots, characters, images);
+  const readiness = deriveReadiness(slots, characters, images, theme);
   const invalidNameCount = readiness.characters.filter(
     (entry) => !entry.nameReady,
   ).length;

@@ -2,10 +2,19 @@ import { z } from 'zod';
 import { MAX_ZOOM, MIN_ZOOM } from './crop';
 import type { ImageFormat } from './imageFormat';
 import { MAIN_SLOT_COUNT, type ViewId } from './session';
+import {
+  DEFAULT_SHEET_THEME,
+  SHEET_THEME_CHOICES,
+  SHEET_THEME_REVISION,
+  isSupportedSheetThemeSelection,
+  type SheetThemeId,
+  type SheetThemeSelection,
+} from './sheetTheme';
 import { GUESSBOARD_TEMPLATE, type SheetSide } from './template';
 
 export const PROJECT_ARCHIVE_FORMAT = 'guessboard-project';
-export const PROJECT_ARCHIVE_VERSION = 1;
+export const PROJECT_ARCHIVE_LEGACY_VERSION = 1;
+export const PROJECT_ARCHIVE_VERSION = 2;
 export const PROJECT_ARCHIVE_EXTENSION = '.guessboard';
 export const PROJECT_ARCHIVE_MIME_TYPE = 'application/zip';
 export const PROJECT_MANIFEST_PATH = 'manifest.json';
@@ -43,6 +52,7 @@ export type ProjectArchiveErrorCode =
   | 'malformed'
   | 'oversized'
   | 'incompatible'
+  | 'unsupported-theme'
   | 'decode-failed'
   | 'write-failed'
   | 'empty'
@@ -65,9 +75,7 @@ export interface ProjectManifestCharacter {
   zoom: number;
 }
 
-export interface ProjectManifest {
-  format: typeof PROJECT_ARCHIVE_FORMAT;
-  version: typeof PROJECT_ARCHIVE_VERSION;
+interface ProjectManifestContent {
   name: string;
   savedAt: number;
   template: { id: string; revision: number };
@@ -83,8 +91,26 @@ export interface ProjectManifest {
   sheetTitle: string;
 }
 
+export interface ProjectManifestV1 extends ProjectManifestContent {
+  format: typeof PROJECT_ARCHIVE_FORMAT;
+  version: typeof PROJECT_ARCHIVE_LEGACY_VERSION;
+}
+
+export interface ProjectManifest extends ProjectManifestContent {
+  format: typeof PROJECT_ARCHIVE_FORMAT;
+  version: typeof PROJECT_ARCHIVE_VERSION;
+  theme: SheetThemeSelection;
+}
+
 export type ProjectManifestValidationResult =
   | { ok: true; manifest: ProjectManifest }
+  | {
+      ok: false;
+      error: 'malformed' | 'oversized' | 'incompatible' | 'unsupported-theme';
+    };
+
+export type ProjectManifestV1ValidationResult =
+  | { ok: true; manifest: ProjectManifestV1 }
   | { ok: false; error: 'malformed' | 'oversized' | 'incompatible' };
 
 const imageSchema = z.strictObject({
@@ -107,9 +133,8 @@ const characterSchema = z.strictObject({
   zoom: z.number().min(MIN_ZOOM).max(MAX_ZOOM),
 });
 
-const manifestSchema = z.strictObject({
+const manifestBaseShape = {
   format: z.literal(PROJECT_ARCHIVE_FORMAT),
-  version: z.literal(PROJECT_ARCHIVE_VERSION),
   name: z.string().min(1).max(200),
   savedAt: z.number(),
   template: z.strictObject({
@@ -126,7 +151,105 @@ const manifestSchema = z.strictObject({
   includeTitleBar: z.boolean(),
   colorGridLines: z.boolean(),
   sheetTitle: z.string(),
+};
+
+const manifestV1Schema = z.strictObject({
+  ...manifestBaseShape,
+  version: z.literal(PROJECT_ARCHIVE_LEGACY_VERSION),
 });
+
+const manifestV2Schema = z.strictObject({
+  ...manifestBaseShape,
+  version: z.literal(PROJECT_ARCHIVE_VERSION),
+  theme: z.strictObject({
+    id: z.string(),
+    revision: z.number().int(),
+  }),
+});
+
+type ValidatedManifestData = z.infer<typeof manifestV2Schema>;
+
+export function validateProjectManifestV1(
+  raw: unknown,
+  limits: ProjectArchiveLimits = DEFAULT_PROJECT_ARCHIVE_LIMITS,
+): ProjectManifestV1ValidationResult {
+  const precheck = precheckManifestEnvelope(
+    raw,
+    PROJECT_ARCHIVE_LEGACY_VERSION,
+  );
+
+  if (precheck) {
+    return precheck;
+  }
+
+  const parsed = manifestV1Schema.safeParse(raw);
+
+  if (!parsed.success) {
+    return { ok: false, error: 'malformed' };
+  }
+
+  const content = validateManifestContent(parsed.data, limits);
+
+  if (!content.ok) {
+    return content;
+  }
+
+  return {
+    ok: true,
+    manifest: {
+      format: PROJECT_ARCHIVE_FORMAT,
+      version: PROJECT_ARCHIVE_LEGACY_VERSION,
+      ...content.content,
+    },
+  };
+}
+
+export function validateProjectManifestV2(
+  raw: unknown,
+  limits: ProjectArchiveLimits = DEFAULT_PROJECT_ARCHIVE_LIMITS,
+): ProjectManifestValidationResult {
+  const precheck = precheckManifestEnvelope(raw, PROJECT_ARCHIVE_VERSION);
+
+  if (precheck) {
+    return precheck;
+  }
+
+  const parsed = manifestV2Schema.safeParse(raw);
+
+  if (!parsed.success) {
+    return { ok: false, error: 'malformed' };
+  }
+
+  const theme = parsed.data.theme;
+
+  if (
+    !isSupportedSheetThemeSelection({
+      id: theme.id,
+      revision: theme.revision,
+    })
+  ) {
+    return { ok: false, error: 'unsupported-theme' };
+  }
+
+  const content = validateManifestContent(parsed.data, limits);
+
+  if (!content.ok) {
+    return content;
+  }
+
+  return {
+    ok: true,
+    manifest: {
+      format: PROJECT_ARCHIVE_FORMAT,
+      version: PROJECT_ARCHIVE_VERSION,
+      theme: {
+        id: theme.id as SheetThemeId,
+        revision: SHEET_THEME_REVISION,
+      },
+      ...content.content,
+    },
+  };
+}
 
 export function validateProjectManifest(
   raw: unknown,
@@ -136,7 +259,74 @@ export function validateProjectManifest(
     return { ok: false, error: 'malformed' };
   }
 
-  if (raw.version !== PROJECT_ARCHIVE_VERSION) {
+  if (raw.version === PROJECT_ARCHIVE_LEGACY_VERSION) {
+    const legacy = validateProjectManifestV1(raw, limits);
+
+    if (!legacy.ok) {
+      return legacy;
+    }
+
+    return {
+      ok: true,
+      manifest: migrateProjectManifestV1(legacy.manifest),
+    };
+  }
+
+  if (raw.version === PROJECT_ARCHIVE_VERSION) {
+    return validateProjectManifestV2(raw, limits);
+  }
+
+  return {
+    ok: false,
+    error:
+      typeof raw.version === 'number' && Number.isInteger(raw.version)
+        ? 'incompatible'
+        : 'malformed',
+  };
+}
+
+export function migrateProjectManifestV1(
+  manifest: ProjectManifestV1,
+): ProjectManifest {
+  return {
+    format: PROJECT_ARCHIVE_FORMAT,
+    version: PROJECT_ARCHIVE_VERSION,
+    theme: {
+      id: DEFAULT_SHEET_THEME.id,
+      revision: DEFAULT_SHEET_THEME.revision,
+    },
+    name: manifest.name,
+    savedAt: manifest.savedAt,
+    template: {
+      id: manifest.template.id,
+      revision: manifest.template.revision,
+    },
+    images: manifest.images,
+    characters: manifest.characters,
+    slots: manifest.slots,
+    activeView: manifest.activeView,
+    activeCharacterId: manifest.activeCharacterId,
+    visibleSide: manifest.visibleSide,
+    includeCutMarks: manifest.includeCutMarks,
+    includeTitleBar: manifest.includeTitleBar,
+    colorGridLines: manifest.colorGridLines,
+    sheetTitle: manifest.sheetTitle,
+  };
+}
+
+export function getSupportedPersistedThemeIds(): readonly SheetThemeId[] {
+  return SHEET_THEME_CHOICES.map((choice) => choice.id);
+}
+
+function precheckManifestEnvelope(
+  raw: unknown,
+  expectedVersion: 1 | 2,
+): { ok: false; error: 'malformed' | 'incompatible' } | null {
+  if (!isRecord(raw) || raw.format !== PROJECT_ARCHIVE_FORMAT) {
+    return { ok: false, error: 'malformed' };
+  }
+
+  if (raw.version !== expectedVersion) {
     return {
       ok: false,
       error:
@@ -146,20 +336,16 @@ export function validateProjectManifest(
     };
   }
 
-  if (isRecord(raw.template)) {
-    const templateId = raw.template.id;
-    const templateRevision = raw.template.revision;
-
-    if (
-      (typeof templateId === 'string' &&
-        templateId.length > 0 &&
-        templateId !== GUESSBOARD_TEMPLATE.id) ||
-      (typeof templateRevision === 'number' &&
-        Number.isInteger(templateRevision) &&
-        templateRevision !== GUESSBOARD_TEMPLATE.revision)
-    ) {
-      return { ok: false, error: 'incompatible' };
-    }
+  if (
+    isRecord(raw.template) &&
+    ((typeof raw.template.id === 'string' &&
+      raw.template.id.length > 0 &&
+      raw.template.id !== GUESSBOARD_TEMPLATE.id) ||
+      (typeof raw.template.revision === 'number' &&
+        Number.isInteger(raw.template.revision) &&
+        raw.template.revision !== GUESSBOARD_TEMPLATE.revision))
+  ) {
+    return { ok: false, error: 'incompatible' };
   }
 
   if (
@@ -171,14 +357,15 @@ export function validateProjectManifest(
     return { ok: false, error: 'malformed' };
   }
 
-  const parsed = manifestSchema.safeParse(raw);
+  return null;
+}
 
-  if (!parsed.success) {
-    return { ok: false, error: 'malformed' };
-  }
-
-  const data = parsed.data;
-
+function validateManifestContent(
+  data: Omit<ValidatedManifestData, 'theme' | 'version' | 'format'>,
+  limits: ProjectArchiveLimits,
+):
+  | { ok: true; content: ProjectManifestContent }
+  | { ok: false; error: 'malformed' | 'oversized' | 'incompatible' } {
   if (
     data.template.id !== GUESSBOARD_TEMPLATE.id ||
     data.template.revision !== GUESSBOARD_TEMPLATE.revision
@@ -270,9 +457,7 @@ export function validateProjectManifest(
 
   return {
     ok: true,
-    manifest: {
-      format: PROJECT_ARCHIVE_FORMAT,
-      version: PROJECT_ARCHIVE_VERSION,
+    content: {
       name: data.name,
       savedAt: data.savedAt,
       template: {
@@ -340,6 +525,8 @@ export function getProjectArchiveErrorMessage(
       return 'El proyecto supera los límites permitidos (256 MiB de archivo, 320 MiB descomprimido, 1 MiB de manifiesto o 200 imágenes). La sesión actual no ha cambiado.';
     case 'incompatible':
       return 'El proyecto usa una versión o una plantilla incompatible con esta aplicación. La sesión actual no ha cambiado.';
+    case 'unsupported-theme':
+      return 'Esta versión no reconoce el tema del proyecto. La sesión actual no ha cambiado.';
     case 'decode-failed':
       return 'No se pudieron leer todas las imágenes del proyecto. La sesión actual no ha cambiado.';
     case 'write-failed':

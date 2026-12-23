@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FROZEN_INVALID_PROJECT_MANIFESTS_V1,
+  FROZEN_PROJECT_MANIFEST_V1,
+  cloneFixture,
+} from '../../tests/fixtures/persistence';
+import {
   DEFAULT_PROJECT_ARCHIVE_LIMITS,
   PROJECT_ARCHIVE_FORMAT,
+  PROJECT_ARCHIVE_LEGACY_VERSION,
   PROJECT_ARCHIVE_VERSION,
   getProjectArchiveErrorMessage,
   getProjectArchiveFilename,
   normalizeProjectName,
   validateProjectManifest,
+  validateProjectManifestV1,
+  validateProjectManifestV2,
   type ProjectManifest,
 } from './projectManifest';
 import { createMainSlots } from './session';
@@ -19,6 +27,7 @@ function makeManifest(): ProjectManifest {
   return {
     format: PROJECT_ARCHIVE_FORMAT,
     version: PROJECT_ARCHIVE_VERSION,
+    theme: { id: 'mystery', revision: 1 },
     name: 'Animales de José',
     savedAt: 1234,
     template: {
@@ -277,10 +286,122 @@ describe('project manifest', () => {
     ).toEqual({ ok: false, error: 'malformed' });
   });
 
+  it('validates frozen version 1 manifests first and migrates them to Sin tema revision 1', () => {
+    const source = cloneFixture(FROZEN_PROJECT_MANIFEST_V1);
+    const legacy = validateProjectManifestV1(source);
+    expect(legacy.ok).toBe(true);
+
+    if (!legacy.ok) {
+      return;
+    }
+
+    expect(legacy.manifest).toEqual(source);
+    expect(legacy.manifest).not.toBe(source);
+    expect(legacy.manifest.slots).not.toBe(source.slots);
+
+    const result = validateProjectManifest(source);
+
+    expect(result).toEqual({
+      ok: true,
+      manifest: {
+        ...source,
+        version: PROJECT_ARCHIVE_VERSION,
+        theme: { id: 'none', revision: 1 },
+      },
+    });
+    expect(FROZEN_PROJECT_MANIFEST_V1.version).toBe(
+      PROJECT_ARCHIVE_LEGACY_VERSION,
+    );
+    expect('theme' in FROZEN_PROJECT_MANIFEST_V1).toBe(false);
+
+    expect(
+      validateProjectManifest(
+        cloneFixture(FROZEN_INVALID_PROJECT_MANIFESTS_V1.corruptShape),
+      ),
+    ).toEqual({ ok: false, error: 'malformed' });
+    expect(
+      validateProjectManifest(
+        cloneFixture(FROZEN_INVALID_PROJECT_MANIFESTS_V1.withTheme),
+      ),
+    ).toEqual({ ok: false, error: 'malformed' });
+    expect(
+      validateProjectManifest(
+        cloneFixture(
+          FROZEN_INVALID_PROJECT_MANIFESTS_V1.missingCharacterReference,
+        ),
+      ),
+    ).toEqual({ ok: false, error: 'malformed' });
+    expect(
+      validateProjectManifest(
+        cloneFixture(FROZEN_INVALID_PROJECT_MANIFESTS_V1.duplicateSlot),
+      ),
+    ).toEqual({ ok: false, error: 'malformed' });
+    expect(
+      validateProjectManifest(
+        cloneFixture(FROZEN_INVALID_PROJECT_MANIFESTS_V1.badImagePath),
+      ),
+    ).toEqual({ ok: false, error: 'malformed' });
+    expect(
+      validateProjectManifest(
+        cloneFixture(FROZEN_INVALID_PROJECT_MANIFESTS_V1.wrongVersion),
+      ),
+    ).toEqual({ ok: false, error: 'incompatible' });
+  });
+
+  it('validates strict version 2 manifests with every catalog theme and rejects unknown themes safely', () => {
+    const manifest = makeManifest();
+
+    for (const theme of [
+      { id: 'mystery', revision: 1 },
+      { id: 'explorers', revision: 1 },
+      { id: 'stickers', revision: 1 },
+      { id: 'galaxy', revision: 1 },
+      { id: 'classic', revision: 1 },
+      { id: 'none', revision: 1 },
+    ] as const) {
+      expect(validateProjectManifestV2({ ...manifest, theme }).ok).toBe(true);
+    }
+
+    for (const theme of [
+      { id: 'unknown-theme', revision: 1 },
+      { id: 'mystery', revision: 2 },
+      { id: 'none', revision: 0 },
+    ]) {
+      expect(validateProjectManifest({ ...manifest, theme })).toEqual({
+        ok: false,
+        error: 'unsupported-theme',
+      });
+    }
+
+    const withoutTheme = Object.fromEntries(
+      Object.entries(manifest).filter(([key]) => key !== 'theme'),
+    );
+    for (const value of [
+      withoutTheme,
+      { ...manifest, theme: { id: 'mystery' } },
+      { ...manifest, theme: { id: 'mystery', revision: '1' } },
+      { ...manifest, theme: { id: 'mystery', revision: 1, extra: true } },
+      { ...manifest, theme: { id: 7, revision: 1 } },
+      { ...manifest, theme: null },
+    ]) {
+      expect(validateProjectManifest(value)).toEqual({
+        ok: false,
+        error: 'malformed',
+      });
+    }
+
+    expect(
+      validateProjectManifest({
+        ...cloneFixture(FROZEN_PROJECT_MANIFEST_V1),
+        theme: { id: 'none', revision: 1 },
+      }),
+    ).toEqual({ ok: false, error: 'malformed' });
+  });
+
   it('classifies incompatible versions and templates separately', () => {
     const manifest = makeManifest();
 
-    expect(validateProjectManifest({ ...manifest, version: 2 })).toEqual({
+    expect(validateProjectManifest({ ...manifest, version: 3 })).toEqual({
       ok: false,
       error: 'incompatible',
     });
@@ -330,6 +451,7 @@ describe('project manifest', () => {
       'malformed',
       'oversized',
       'incompatible',
+      'unsupported-theme',
       'decode-failed',
       'write-failed',
       'empty',
@@ -338,5 +460,8 @@ describe('project manifest', () => {
     }
     expect(getProjectArchiveErrorMessage('cancelled')).toBe('');
     expect(getProjectArchiveErrorMessage('oversized')).toMatch(/256 MiB/);
+    expect(getProjectArchiveErrorMessage('unsupported-theme')).toMatch(
+      /no reconoce el tema del proyecto/,
+    );
   });
 });

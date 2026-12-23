@@ -1,12 +1,19 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import {
+  FROZEN_PROJECT_IMAGES_V1,
+  FROZEN_PROJECT_MANIFEST_V1,
+  cloneFixture,
+} from '../../tests/fixtures/persistence';
+import {
   DEFAULT_PROJECT_ARCHIVE_LIMITS,
   PROJECT_ARCHIVE_FORMAT,
+  PROJECT_ARCHIVE_LEGACY_VERSION,
   PROJECT_ARCHIVE_VERSION,
   PROJECT_MANIFEST_PATH,
   validateProjectManifest,
   type ProjectManifest,
+  type ProjectManifestV1,
 } from '../domain/projectManifest';
 import {
   createMainSlots,
@@ -117,9 +124,10 @@ describe('local project archives', () => {
     ]);
 
     const manifestText = await zip.file(PROJECT_MANIFEST_PATH)!.async('string');
-    const rawManifest = JSON.parse(manifestText) as ProjectManifest;
+    const rawManifest = JSON.parse(manifestText) as ProjectManifestV1;
     expect(rawManifest.format).toBe(PROJECT_ARCHIVE_FORMAT);
-    expect(rawManifest.version).toBe(PROJECT_ARCHIVE_VERSION);
+    expect(rawManifest.version).toBe(PROJECT_ARCHIVE_LEGACY_VERSION);
+    expect('theme' in rawManifest).toBe(false);
     expect(rawManifest.name).toBe('Animales');
     expect(rawManifest.savedAt).toBe(1234);
     expect(rawManifest.template).toEqual({
@@ -139,10 +147,14 @@ describe('local project archives', () => {
       return;
     }
 
-    expect(parsed.archive.manifest).toEqual(rawManifest);
+    expect(parsed.archive.manifest).toEqual({
+      ...rawManifest,
+      version: PROJECT_ARCHIVE_VERSION,
+      theme: { id: 'none', revision: 1 },
+    });
     expect(validateProjectManifest(rawManifest)).toEqual({
       ok: true,
-      manifest: rawManifest,
+      manifest: parsed.archive.manifest,
     });
     expect(Object.keys(parsed.archive.images)).toEqual(['image-1', 'image-2']);
     expect(await parsed.archive.images['image-1']!.text()).toBe(
@@ -216,16 +228,120 @@ describe('local project archives', () => {
     ).toEqual({ ok: false, error: 'malformed' });
   });
 
-  it('rejects incompatible versions and templates', async () => {
+  it('writes themed projects as version 2 while preserving bytes, extras, holes and edits', async () => {
+    const slots = createMainSlots();
+    slots[0] = 'character-2';
+    slots[4] = 'character-1';
+    const source: SessionDraftSource = {
+      ...makeSource(),
+      slots,
+      theme: { id: 'galaxy', revision: 1 },
+    };
+    const archiveBlob = await createProjectArchive(source, 'Galaxia', 1234);
+    const sourceBytes = await blobBytes(archiveBlob);
+    const zip = await JSZip.loadAsync(sourceBytes);
+    const rawManifest = JSON.parse(
+      await zip.file(PROJECT_MANIFEST_PATH)!.async('string'),
+    ) as ProjectManifest;
+    expect(rawManifest.version).toBe(PROJECT_ARCHIVE_VERSION);
+    expect(rawManifest.theme).toEqual({ id: 'galaxy', revision: 1 });
+    expect(Object.keys(rawManifest.theme).sort()).toEqual(['id', 'revision']);
+    expect(rawManifest.template).toEqual({
+      id: GUESSBOARD_TEMPLATE.id,
+      revision: GUESSBOARD_TEMPLATE.revision,
+    });
+    expect(rawManifest.slots[0]).toBe('character-2');
+    expect(rawManifest.slots[1]).toBeNull();
+    expect(rawManifest.slots[4]).toBe('character-1');
+    expect(JSON.stringify(rawManifest)).not.toContain('font');
+    expect(JSON.stringify(rawManifest)).not.toContain('asset');
+
+    const parsed = await parseProjectArchive(archiveBlob);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) {
+      return;
+    }
+    expect(parsed.archive.manifest).toEqual(rawManifest);
+    expect(await blobBytes(archiveBlob)).toEqual(sourceBytes);
+    expect(await parsed.archive.images['image-1']!.text()).toBe(
+      'original-jpeg-bytes',
+    );
+    expect(await parsed.archive.images['image-2']!.text()).toBe(
+      'original-png-bytes',
+    );
+  });
+
+  it('reads frozen version 1 archives without rewriting their source and migrates them to Sin tema', async () => {
+    const manifest = cloneFixture(FROZEN_PROJECT_MANIFEST_V1);
+    const files: Record<string, string | Uint8Array> = {
+      [PROJECT_MANIFEST_PATH]: JSON.stringify(manifest),
+    };
+    for (const image of Object.values(FROZEN_PROJECT_IMAGES_V1)) {
+      files[image.path] = new TextEncoder().encode(image.bytes);
+    }
+    const archiveBlob = await makeZipBlob(files);
+    const originalBytes = await blobBytes(archiveBlob);
+    const parsed = await parseProjectArchive(archiveBlob);
+
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) {
+      return;
+    }
+    expect(parsed.archive.manifest.version).toBe(PROJECT_ARCHIVE_VERSION);
+    expect(parsed.archive.manifest.theme).toEqual({ id: 'none', revision: 1 });
+    expect(parsed.archive.manifest.characters['character-extra']?.name).toBe(
+      'Extra sin casilla',
+    );
+    expect(parsed.archive.manifest.slots[1]).toBeNull();
+    expect(await parsed.archive.images['image-1']!.text()).toBe(
+      'frozen-original-jpeg-bytes',
+    );
+    expect(await blobBytes(archiveBlob)).toEqual(originalBytes);
+  });
+
+  it('rejects incompatible versions, templates and unknown theme revisions safely', async () => {
     const manifest = await makeValidManifest();
 
     expect(
       await parseProjectArchive(
         await makeZipBlob({
-          [PROJECT_MANIFEST_PATH]: JSON.stringify({ ...manifest, version: 2 }),
+          [PROJECT_MANIFEST_PATH]: JSON.stringify({ ...manifest, version: 3 }),
         }),
       ),
     ).toEqual({ ok: false, error: 'incompatible' });
+
+    expect(
+      await parseProjectArchive(
+        await makeZipBlob({
+          [PROJECT_MANIFEST_PATH]: JSON.stringify({
+            ...manifest,
+            theme: { id: 'unknown-theme', revision: 1 },
+          }),
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'unsupported-theme' });
+
+    expect(
+      await parseProjectArchive(
+        await makeZipBlob({
+          [PROJECT_MANIFEST_PATH]: JSON.stringify({
+            ...manifest,
+            theme: { id: 'mystery', revision: 2 },
+          }),
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'unsupported-theme' });
+
+    expect(
+      await parseProjectArchive(
+        await makeZipBlob({
+          [PROJECT_MANIFEST_PATH]: JSON.stringify({
+            ...manifest,
+            theme: { id: 'mystery' },
+          }),
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'malformed' });
 
     expect(
       await parseProjectArchive(

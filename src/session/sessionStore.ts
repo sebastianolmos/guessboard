@@ -53,16 +53,23 @@ import {
 import {
   SESSION_DRAFT_SAVE_DEBOUNCE_MS,
   createSessionDraftSnapshot,
-  validateSessionDraft,
+  getSessionDraftRecoveryErrorMessage,
+  validateSessionDraftResult,
   type SessionDraftAsset,
+  type SessionDraftSnapshot,
   type SessionDraftStorage,
-  type StoredSessionDraft,
 } from '../domain/sessionDraft';
 import {
   DEFAULT_COLOR_GRID_LINES,
   DEFAULT_INCLUDE_TITLE_BAR,
   DEFAULT_SHEET_TITLE,
 } from '../domain/sheetDrawing';
+import {
+  DEFAULT_SHEET_THEME,
+  copySheetThemeSelection,
+  isSupportedSheetThemeSelection,
+  type SheetThemeSelection,
+} from '../domain/sheetTheme';
 import { GUESSBOARD_TEMPLATE, type SheetSide } from '../domain/template';
 
 export const DECODE_CONCURRENCY = 3;
@@ -176,6 +183,7 @@ export interface SessionState {
   nameCorrectionFlow: boolean;
   sheetSelectionPosition: number | null;
   visibleSide: SheetSide;
+  theme: SheetThemeSelection;
   includeCutMarks: boolean;
   includeTitleBar: boolean;
   colorGridLines: boolean;
@@ -189,8 +197,10 @@ export interface SessionState {
   draftSavedAt: number | null;
   draftRecovered: boolean;
   draftError: string | null;
+  draftPersistenceBlocked: boolean;
   setActiveView: (view: ViewId) => void;
   setVisibleSide: (side: SheetSide) => void;
+  setSheetTheme: (selection: SheetThemeSelection) => boolean;
   setIncludeCutMarks: (value: boolean) => void;
   setIncludeTitleBar: (value: boolean) => void;
   setColorGridLines: (value: boolean) => void;
@@ -276,6 +286,7 @@ export function createSessionStore(
     let persistInFlight: Promise<void> | null = null;
     let persistTimer: ReturnType<typeof setTimeout> | null = null;
     let hydratePromise: Promise<void> | null = null;
+    let draftPersistenceBlocked = false;
     let sessionEpoch = 0;
     let activeImportDecodes = 0;
     const importCommitQueue: QueuedImportTask[] = [];
@@ -613,6 +624,7 @@ export function createSessionStore(
         next.activeView !== previous.activeView ||
         next.activeCharacterId !== previous.activeCharacterId ||
         next.visibleSide !== previous.visibleSide ||
+        next.theme !== previous.theme ||
         next.includeCutMarks !== previous.includeCutMarks ||
         next.includeTitleBar !== previous.includeTitleBar ||
         next.colorGridLines !== previous.colorGridLines ||
@@ -628,7 +640,13 @@ export function createSessionStore(
     }
 
     function schedulePersist(): void {
-      if (closed || !hydrated || !draftStorage || suppressPersistence) {
+      if (
+        closed ||
+        !hydrated ||
+        !draftStorage ||
+        suppressPersistence ||
+        draftPersistenceBlocked
+      ) {
         return;
       }
 
@@ -646,7 +664,7 @@ export function createSessionStore(
     }
 
     async function persistOnce(): Promise<number | null> {
-      if (!draftStorage || closed) {
+      if (!draftStorage || closed || draftPersistenceBlocked) {
         return null;
       }
 
@@ -794,7 +812,7 @@ export function createSessionStore(
     }
 
     function hasCompleteDraftAssets(
-      snapshot: StoredSessionDraft['snapshot'],
+      snapshot: SessionDraftSnapshot,
       assets: Record<string, SessionDraftAsset>,
     ): boolean {
       return Object.keys(snapshot.images).every((imageId) => {
@@ -808,7 +826,7 @@ export function createSessionStore(
     }
 
     function restoreImagesFromDraft(
-      snapshot: StoredSessionDraft['snapshot'],
+      snapshot: SessionDraftSnapshot,
       assets: Record<string, SessionDraftAsset>,
     ): {
       images: Record<string, ImageRecord>;
@@ -873,7 +891,27 @@ export function createSessionStore(
           return;
         }
 
-        const snapshot = validateSessionDraft(stored.snapshot);
+        const validation = validateSessionDraftResult(stored.snapshot);
+
+        if (!validation.ok && validation.error !== 'malformed') {
+          knownAssets.clear();
+          draftPersistenceBlocked = true;
+          suppressPersistence = true;
+          hydrated = true;
+          sessionEpoch += 1;
+          set({
+            sessionHydrated: true,
+            draftStatus: 'error',
+            draftSavedAt: null,
+            draftRecovered: false,
+            draftError: getSessionDraftRecoveryErrorMessage(validation.error),
+            draftPersistenceBlocked: true,
+          });
+          suppressPersistence = false;
+          return;
+        }
+
+        const snapshot = validation.ok ? validation.snapshot : null;
 
         if (!snapshot || !hasCompleteDraftAssets(snapshot, stored.assets)) {
           try {
@@ -887,6 +925,7 @@ export function createSessionStore(
           }
 
           knownAssets.clear();
+          draftPersistenceBlocked = false;
           suppressPersistence = true;
           hydrated = true;
           sessionEpoch += 1;
@@ -897,6 +936,7 @@ export function createSessionStore(
             draftRecovered: false,
             draftError:
               'El borrador guardado no se pudo recuperar; se ha iniciado una sesión nueva.',
+            draftPersistenceBlocked: false,
           });
           suppressPersistence = false;
           return;
@@ -936,6 +976,7 @@ export function createSessionStore(
           }
         }
 
+        draftPersistenceBlocked = false;
         suppressPersistence = true;
         hydrated = true;
         sessionEpoch += 1;
@@ -949,6 +990,7 @@ export function createSessionStore(
           nameCorrectionFlow: false,
           sheetSelectionPosition: null,
           visibleSide: snapshot.visibleSide,
+          theme: copySheetThemeSelection(snapshot.theme),
           includeCutMarks: snapshot.includeCutMarks,
           includeTitleBar: snapshot.includeTitleBar,
           colorGridLines: snapshot.colorGridLines,
@@ -962,6 +1004,7 @@ export function createSessionStore(
           draftSavedAt: snapshot.savedAt,
           draftRecovered: true,
           draftError: null,
+          draftPersistenceBlocked: false,
         });
         suppressPersistence = false;
       } catch (error) {
@@ -1021,6 +1064,7 @@ export function createSessionStore(
 
       knownAssets.clear();
       persistedVersion = relevantVersion;
+      draftPersistenceBlocked = false;
       hydrated = true;
       sessionEpoch += 1;
       set({
@@ -1033,6 +1077,7 @@ export function createSessionStore(
         nameCorrectionFlow: false,
         sheetSelectionPosition: null,
         visibleSide: 'blue',
+        theme: { ...DEFAULT_SHEET_THEME },
         includeCutMarks: false,
         includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
         colorGridLines: DEFAULT_COLOR_GRID_LINES,
@@ -1046,6 +1091,7 @@ export function createSessionStore(
         draftSavedAt: null,
         draftRecovered: false,
         draftError: null,
+        draftPersistenceBlocked: false,
       });
       suppressPersistence = false;
     }
@@ -1076,6 +1122,7 @@ export function createSessionStore(
       nameCorrectionFlow: false,
       sheetSelectionPosition: null,
       visibleSide: 'blue',
+      theme: { ...DEFAULT_SHEET_THEME },
       includeCutMarks: false,
       includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
       colorGridLines: DEFAULT_COLOR_GRID_LINES,
@@ -1089,6 +1136,7 @@ export function createSessionStore(
       draftSavedAt: null,
       draftRecovered: false,
       draftError: null,
+      draftPersistenceBlocked: false,
 
       setActiveView(view) {
         set({
@@ -1104,6 +1152,24 @@ export function createSessionStore(
         }
 
         set({ visibleSide: side });
+      },
+
+      setSheetTheme(selection) {
+        if (!isSupportedSheetThemeSelection(selection)) {
+          return false;
+        }
+
+        const current = get();
+
+        if (
+          current.theme.id === selection.id &&
+          current.theme.revision === selection.revision
+        ) {
+          return false;
+        }
+
+        set({ theme: copySheetThemeSelection(selection) });
+        return true;
       },
 
       setIncludeCutMarks(value) {
@@ -1159,7 +1225,7 @@ export function createSessionStore(
       },
 
       retryDraftSave() {
-        if (!draftStorage || !hydrated || closed) {
+        if (!draftStorage || !hydrated || closed || draftPersistenceBlocked) {
           return;
         }
 
@@ -1210,6 +1276,7 @@ export function createSessionStore(
               activeView: state.activeView,
               activeCharacterId: state.activeCharacterId,
               visibleSide: state.visibleSide,
+              theme: state.theme,
               includeCutMarks: state.includeCutMarks,
               includeTitleBar: state.includeTitleBar,
               colorGridLines: state.colorGridLines,
@@ -1381,6 +1448,7 @@ export function createSessionStore(
           nameCorrectionFlow: false,
           sheetSelectionPosition: null,
           visibleSide: manifest.visibleSide,
+          theme: copySheetThemeSelection(manifest.theme),
           includeCutMarks: manifest.includeCutMarks,
           includeTitleBar: manifest.includeTitleBar,
           colorGridLines: manifest.colorGridLines,
@@ -1886,6 +1954,7 @@ export function createSessionStore(
 
         closed = true;
         cancelScheduledPersist();
+        draftPersistenceBlocked = false;
         persistenceEpoch += 1;
         sessionEpoch += 1;
 
@@ -1905,6 +1974,7 @@ export function createSessionStore(
           nameCorrectionFlow: false,
           sheetSelectionPosition: null,
           visibleSide: 'blue',
+          theme: { ...DEFAULT_SHEET_THEME },
           includeCutMarks: false,
           includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
           colorGridLines: DEFAULT_COLOR_GRID_LINES,
@@ -1918,6 +1988,7 @@ export function createSessionStore(
           draftSavedAt: null,
           draftRecovered: false,
           draftError: null,
+          draftPersistenceBlocked: false,
         });
       },
     };

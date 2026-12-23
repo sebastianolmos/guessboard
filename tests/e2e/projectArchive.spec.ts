@@ -336,6 +336,104 @@ test('saves and reopens a named local project with all session state and draft s
   expect(errors).toEqual([]);
 });
 
+test('opens a version 1 archive as Sin tema and restores a version 2 themed archive into the preview', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/');
+  const png = await createCanvasImage(page, 600, 400, '#16a34a');
+  const slots = Array.from({ length: 24 }, () => null as string | null);
+  slots[0] = 'character-1';
+  const baseManifest = {
+    format: 'guessboard-project',
+    name: 'Original',
+    savedAt: 1234,
+    template: { id: 'guessboard-extra', revision: 1 },
+    images: {
+      'image-1': {
+        id: 'image-1',
+        fileName: 'Ana.png',
+        format: 'png',
+        width: 600,
+        height: 400,
+        path: 'images/image-1.png',
+      },
+    },
+    characters: {
+      'character-1': {
+        id: 'character-1',
+        imageId: 'image-1',
+        name: 'Ana',
+        focalPoint: { x: 0.5, y: 0.5 },
+        zoom: 1,
+      },
+    },
+    slots,
+    activeView: 'sheet',
+    activeCharacterId: 'character-1',
+    visibleSide: 'blue',
+    includeCutMarks: false,
+    includeTitleBar: true,
+    colorGridLines: true,
+    sheetTitle: 'Tema restaurado',
+  };
+  const legacyArchive = await makeArchive({
+    'manifest.json': JSON.stringify({ ...baseManifest, version: 1 }),
+    'images/image-1.png': png,
+  });
+  const themedArchive = await makeArchive({
+    'manifest.json': JSON.stringify({
+      ...baseManifest,
+      name: 'Galaxia',
+      version: 2,
+      theme: { id: 'galaxy', revision: 1 },
+    }),
+    'images/image-1.png': png,
+  });
+  const projectInput = page.getByLabel('Elegir archivo de proyecto');
+
+  await projectInput.setInputFiles({
+    name: 'Original.guessboard',
+    mimeType: 'application/zip',
+    buffer: legacyArchive,
+  });
+  await expect(page.getByText('Proyecto «Original» abierto.')).toBeVisible({
+    timeout: 30_000,
+  });
+  const sheet = page.getByTestId('sheet-preview');
+  await expect(sheet).not.toHaveAttribute('data-theme');
+  await expect(sheet.locator('[data-role="title-bar-text"]')).toHaveText(
+    'Tema restaurado',
+  );
+
+  await projectInput.setInputFiles({
+    name: 'Galaxia.guessboard',
+    mimeType: 'application/zip',
+    buffer: themedArchive,
+  });
+  const confirmDialog = page.getByRole('alertdialog', {
+    name: 'Confirmar apertura de proyecto',
+  });
+  await confirmDialog
+    .getByRole('button', { name: 'Abrir y reemplazar' })
+    .click();
+  await expect(page.getByText('Proyecto «Galaxia» abierto.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(sheet).toHaveAttribute('data-theme', 'galaxy');
+  await expect(sheet).toHaveAttribute('data-theme-revision', '1');
+  expect(errors).toEqual([]);
+});
+
 test('rejects malformed, incompatible and oversized project files without losing active work', async ({
   page,
 }) => {
@@ -396,7 +494,7 @@ test('rejects malformed, incompatible and oversized project files without losing
       buffer: await makeArchive({
         'manifest.json': JSON.stringify({
           format: 'guessboard-project',
-          version: 2,
+          version: 3,
         }),
       }),
       message: /versión o una plantilla incompatible/i,

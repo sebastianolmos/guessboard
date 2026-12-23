@@ -1,6 +1,5 @@
 import type {
   SessionDraftAsset,
-  SessionDraftSnapshot,
   SessionDraftStorage,
   StoredSessionDraft,
 } from '../domain/sessionDraft';
@@ -60,7 +59,7 @@ export function createIndexedDbSessionDraftStorage(
               }
 
               resolve({
-                snapshot: draftValue as SessionDraftSnapshot,
+                snapshot: draftValue,
                 assets,
               });
             };

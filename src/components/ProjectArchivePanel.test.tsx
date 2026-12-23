@@ -160,6 +160,11 @@ describe('ProjectArchivePanel', () => {
         /El borrador temporal vive en este navegador/,
       ),
     ).toBeInTheDocument();
+    expect(
+      within(helpDialog).getByText(
+        /proyectos con tema se guardan como versión 2/,
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(within(helpDialog).getByRole('button', { name: 'Cerrar' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() =>
@@ -213,6 +218,11 @@ describe('ProjectArchivePanel', () => {
 
     if (savedArchive.ok) {
       expect(savedArchive.archive.manifest.name).toBe('Mi proyecto');
+      expect(savedArchive.archive.manifest.version).toBe(2);
+      expect(savedArchive.archive.manifest.theme).toEqual({
+        id: 'none',
+        revision: 1,
+      });
       expect(savedArchive.archive.manifest.sheetTitle).toBe('Actual');
       expect(
         savedArchive.archive.manifest.characters['character-1']!.name,
@@ -327,7 +337,7 @@ describe('ProjectArchivePanel', () => {
     const incompatibleZip = new JSZip();
     incompatibleZip.file(
       'manifest.json',
-      JSON.stringify({ format: 'guessboard-project', version: 2 }),
+      JSON.stringify({ format: 'guessboard-project', version: 3 }),
     );
     const incompatibleBytes = await incompatibleZip.generateAsync({
       type: 'uint8array',

@@ -1,6 +1,11 @@
 import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  FROZEN_PROJECT_IMAGES_V1,
+  FROZEN_PROJECT_MANIFEST_V1,
+  cloneFixture,
+} from '../../tests/fixtures/persistence';
+import {
   UnsupportedImageFormatError,
   type DecodedImage,
 } from '../browser/imageDecoder';
@@ -11,6 +16,7 @@ import {
 import {
   DEFAULT_PROJECT_ARCHIVE_LIMITS,
   PROJECT_ARCHIVE_FORMAT,
+  PROJECT_ARCHIVE_VERSION,
   PROJECT_MANIFEST_PATH,
   type ProjectArchiveLimits,
 } from '../domain/projectManifest';
@@ -193,6 +199,7 @@ describe('local project store actions', () => {
     first.store.getState().setIncludeTitleBar(false);
     first.store.getState().setColorGridLines(false);
     first.store.getState().setSheetTitle('Mundo de José');
+    first.store.getState().setSheetTheme({ id: 'explorers', revision: 1 });
     await first.store.getState().flushDraftSave();
 
     const originalSnapshots = Object.fromEntries(
@@ -217,6 +224,13 @@ describe('local project store actions', () => {
 
     const archive = await parseProjectArchive(exportResult.blob);
     expect(archive.ok).toBe(true);
+    if (archive.ok) {
+      expect(archive.archive.manifest.version).toBe(PROJECT_ARCHIVE_VERSION);
+      expect(archive.archive.manifest.theme).toEqual({
+        id: 'explorers',
+        revision: 1,
+      });
+    }
     first.store.getState().close();
 
     const secondStorage = new FakeDraftStorage();
@@ -293,6 +307,7 @@ describe('local project store actions', () => {
     expect(restored.activeView).toBe('sheet');
     expect(restored.activeCharacterId).toBe('character-1');
     expect(restored.visibleSide).toBe('red');
+    expect(restored.theme).toEqual({ id: 'explorers', revision: 1 });
     expect(restored.includeCutMarks).toBe(true);
     expect(restored.includeTitleBar).toBe(false);
     expect(restored.colorGridLines).toBe(false);
@@ -305,6 +320,11 @@ describe('local project store actions', () => {
 
     await second.store.getState().flushDraftSave();
     expect(secondStorage.snapshot).not.toBeNull();
+    expect(secondStorage.snapshot!.version).toBe(2);
+    expect(secondStorage.snapshot!.theme).toEqual({
+      id: 'explorers',
+      revision: 1,
+    });
     expect(secondStorage.snapshot!.sheetTitle).toBe('Mundo de José');
     expect(Object.keys(secondStorage.snapshot!.images)).toEqual([
       'image-1',
@@ -315,6 +335,68 @@ describe('local project store actions', () => {
     expect(secondStorage.assets.size).toBe(3);
     expect(secondStorage.deleteCalls).toContainEqual([oldAssetId]);
     second.store.getState().close();
+  });
+
+  it('opens a frozen version 1 archive as Sin tema revision 1 without losing extras, holes or edits', async () => {
+    const manifest = cloneFixture(FROZEN_PROJECT_MANIFEST_V1);
+    const files: Record<string, string | Uint8Array> = {};
+    for (const image of Object.values(FROZEN_PROJECT_IMAGES_V1)) {
+      files[image.path] = image.bytes;
+    }
+    const archive = await makeArchiveBlob(manifest, files);
+    const storage = new FakeDraftStorage();
+    const harness = createHarness(
+      storage,
+      DEFAULT_PROJECT_ARCHIVE_LIMITS,
+      async (blob) => {
+        const text = await blob.text();
+        if (text === 'frozen-original-jpeg-bytes') {
+          return {
+            format: 'jpeg',
+            width: 1200,
+            height: 800,
+            thumbnail: new Blob(['thumb-frozen-1'], { type: 'image/jpeg' }),
+          };
+        }
+        if (text === 'frozen-original-png-bytes') {
+          return {
+            format: 'png',
+            width: 640,
+            height: 480,
+            thumbnail: new Blob(['thumb-frozen-2'], { type: 'image/jpeg' }),
+          };
+        }
+        throw new UnsupportedImageFormatError();
+      },
+    );
+    await harness.store.getState().hydrateDraft();
+    const opened = await harness.store.getState().openProject(archive);
+
+    expect(opened).toEqual({
+      ok: true,
+      projectName: 'Animales de José',
+      savedAt: 1700000000000,
+    });
+    const state = harness.store.getState();
+    expect(state.theme).toEqual({ id: 'none', revision: 1 });
+    expect(state.characters['character-extra']?.name).toBe('Extra sin casilla');
+    expect(state.slots[1]).toBeNull();
+    expect(state.characters['character-1']).toEqual({
+      id: 'character-1',
+      imageId: 'image-1',
+      name: 'José Peña',
+      focalPoint: { x: 0.25, y: 0.75 },
+      zoom: 1.8,
+    });
+    expect(state.visibleSide).toBe('red');
+    expect(state.includeCutMarks).toBe(true);
+    expect(state.includeTitleBar).toBe(false);
+    expect(state.colorGridLines).toBe(false);
+    expect(state.sheetTitle).toBe('Mundo de José');
+    await harness.store.getState().flushDraftSave();
+    expect(storage.snapshot?.version).toBe(2);
+    expect(storage.snapshot?.theme).toEqual({ id: 'none', revision: 1 });
+    harness.store.getState().close();
   });
 
   it('reports an empty project without building an archive', async () => {
@@ -432,6 +514,7 @@ describe('local project store actions', () => {
     await importAndWait(harness, ['a']);
     harness.store.getState().selectCharacter('character-1');
     harness.store.getState().setCharacterName('character-1', 'Trabajo actual');
+    harness.store.getState().setSheetTheme({ id: 'galaxy', revision: 1 });
     await harness.store.getState().flushDraftSave();
 
     const beforeState = harness.store.getState();
@@ -463,10 +546,43 @@ describe('local project store actions', () => {
     const incompatible = await harness.store.getState().openProject(
       await makeArchiveBlob({
         format: PROJECT_ARCHIVE_FORMAT,
-        version: 2,
+        version: 3,
       }),
     );
     expect(incompatible).toEqual({ ok: false, error: 'incompatible' });
+
+    const legacyArchive = await harness.store
+      .getState()
+      .exportProject('Actual');
+    expect(legacyArchive.ok).toBe(true);
+    const currentBlob = legacyArchive.ok ? legacyArchive.blob : new Blob();
+    const currentManifest = JSON.parse(
+      await (
+        await JSZip.loadAsync(await currentBlob.arrayBuffer())
+      )
+        .file(PROJECT_MANIFEST_PATH)!
+        .async('string'),
+    ) as Record<string, unknown>;
+    const unsupportedTheme = await harness.store.getState().openProject(
+      await makeArchiveBlob({
+        ...currentManifest,
+        theme: { id: 'unknown-theme', revision: 1 },
+      }),
+    );
+    expect(unsupportedTheme).toEqual({
+      ok: false,
+      error: 'unsupported-theme',
+    });
+    const unsupportedRevision = await harness.store.getState().openProject(
+      await makeArchiveBlob({
+        ...currentManifest,
+        theme: { id: 'galaxy', revision: 2 },
+      }),
+    );
+    expect(unsupportedRevision).toEqual({
+      ok: false,
+      error: 'unsupported-theme',
+    });
 
     const undecodableSource = {
       images: {
@@ -532,6 +648,8 @@ describe('local project store actions', () => {
     expect(afterState.characters).toBe(beforeState.characters);
     expect(afterState.slots).toBe(beforeState.slots);
     expect(afterState.characters['character-1']!.name).toBe('Trabajo actual');
+    expect(afterState.theme).toBe(beforeState.theme);
+    expect(afterState.theme).toEqual({ id: 'galaxy', revision: 1 });
     expect(afterState.activeView).toBe('gallery');
     expect(harness.decodeImage).toHaveBeenCalled();
     expect(harness.revokedUrls).toEqual(beforeRevoked);
