@@ -116,8 +116,8 @@ test('renders both sheet sides and reflects name and framing edits', async ({
   ).toBeFocused();
 
   const sheet = page.getByTestId('sheet-preview');
-  const blueButton = page.getByRole('button', { name: 'Lado azul' });
-  const redButton = page.getByRole('button', { name: 'Lado rojo' });
+  const blueButton = page.getByRole('button', { name: 'Azul' });
+  const redButton = page.getByRole('button', { name: 'Rojo' });
   const mainCells = sheet.locator('[data-cell-kind="main"]');
   const secretCells = sheet.locator('[data-cell-kind="secret"]');
 
@@ -366,4 +366,138 @@ test('scales the sheet preview uniformly at desktop and tablet sizes', async ({
 
     expect(await hasNoHorizontalOverflow(page)).toBe(true);
   }
+});
+
+test('shows preview and export together with one side selector, enlargement and contextual edit return', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await importImages(page, ['ana', 'bruno']);
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+
+  const sideSelector = page.getByRole('group', { name: 'Lado de la lámina' });
+  await expect(sideSelector.getByRole('button')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /Cambiar a/ })).toHaveCount(0);
+  const previewBox = await page.getByTestId('sheet-preview').boundingBox();
+  const downloadBox = await page
+    .getByRole('button', { name: 'Descargar PDF' })
+    .boundingBox();
+  expect(previewBox).not.toBeNull();
+  expect(downloadBox).not.toBeNull();
+  expect(previewBox!.y + previewBox!.height).toBeLessThanOrEqual(768);
+  expect(downloadBox!.y + downloadBox!.height).toBeLessThanOrEqual(768);
+
+  const expandButton = page.getByRole('button', { name: 'Ampliar' });
+  await expandButton.click();
+  const dialog = page.getByRole('dialog', { name: 'Lámina ampliada' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('sheet-preview')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(expandButton).toBeFocused();
+
+  let sheet = page.getByTestId('sheet-preview');
+  const firstId = await sheet
+    .locator('[data-cell-kind="main"][data-cell-index="0"]')
+    .getAttribute('data-character-id');
+  await sheet.locator('[data-cell-kind="main"][data-cell-index="0"]').click();
+  await sheet.locator('[data-cell-kind="main"][data-cell-index="2"]').click();
+  await expect(
+    sheet.locator('[data-cell-kind="main"][data-cell-index="0"]'),
+  ).toHaveAttribute('data-character-id', '');
+  await expect(
+    sheet.locator('[data-cell-kind="main"][data-cell-index="2"]'),
+  ).toHaveAttribute('data-character-id', firstId!);
+
+  await page.getByRole('button', { name: 'Rojo' }).click();
+  sheet = page.getByTestId('sheet-preview');
+  await expect(sheet).toHaveAttribute('data-side', 'red');
+  await sheet.locator('[data-cell-kind="main"][data-cell-index="2"]').click();
+  await expect(page.getByText('ana · posición 3')).toBeVisible();
+  await page.getByRole('button', { name: 'Editar personaje' }).click();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Editar' }),
+  ).toBeVisible();
+  await page.getByLabel('Nombre completo').fill('Ana María');
+  await page.getByRole('button', { name: 'Ver mi lámina' }).click();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Lámina' }),
+  ).toBeVisible();
+
+  sheet = page.getByTestId('sheet-preview');
+  await expect(sheet).toHaveAttribute('data-side', 'red');
+  await expect(
+    sheet.locator('[data-cell-kind="main"][data-cell-index="0"]'),
+  ).toHaveAttribute('data-character-id', '');
+  const editedCell = sheet.locator(
+    '[data-cell-kind="main"][data-cell-index="2"]',
+  );
+  await expect(editedCell).toHaveAttribute('aria-pressed', 'true');
+  await expect(editedCell.locator('[data-role="label-text"]')).toHaveText(
+    'Ana María',
+  );
+  await expect(page.getByText('Ana María · posición 3')).toBeVisible();
+  await expect(
+    sheet
+      .locator('[data-cell-kind="secret"][data-main-position="3"]')
+      .locator('[data-role="label-text"]'),
+  ).toHaveText('Ana María');
+  expect(errors).toEqual([]);
+});
+
+test('corrects pending names in sequence and returns to the red side', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await importImages(page, ['ana', 'bruno']);
+  await navigation(page).getByRole('button', { name: 'Editar' }).click();
+  const longName = 'Alejandra Maximiliana de la Fuente';
+  await page.getByRole('button', { name: 'Posición 1: ana' }).click();
+  await page.getByLabel('Nombre completo').fill(longName);
+  await page.getByRole('button', { name: 'Posición 2: bruno' }).click();
+  await page.getByLabel('Nombre completo').fill(longName);
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  await page.getByRole('button', { name: 'Rojo' }).click();
+
+  await expect(
+    page.getByText(/^Hay 2 personajes con etiquetas que no se pueden imprimir/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Corregir nombres' }).click();
+  const nameInput = page.getByLabel('Nombre completo');
+  await expect(nameInput).toBeFocused();
+  await expect(nameInput).toHaveValue(longName);
+  await page.getByRole('button', { name: 'Siguiente pendiente' }).click();
+  await expect(page.getByText('Personaje 2 de 24')).toBeVisible();
+  await expect(nameInput).toBeFocused();
+  await nameInput.fill('Bruno');
+  await page.getByRole('button', { name: 'Siguiente pendiente' }).click();
+  await expect(page.getByText('Personaje 1 de 24')).toBeVisible();
+  await expect(nameInput).toHaveValue(longName);
+  await nameInput.fill('Ana');
+  await expect(
+    page.getByRole('button', { name: 'Siguiente pendiente' }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Volver a mi lámina' }).click();
+
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Lámina' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('sheet-preview')).toHaveAttribute(
+    'data-side',
+    'red',
+  );
+  await expect(
+    page.getByText(/etiquetas que no se pueden imprimir/),
+  ).toHaveCount(0);
 });

@@ -337,6 +337,7 @@ test('imports mixed batches and drops, then retains state across views', async (
   await expect(
     page.getByText('3 de 24 personajes seleccionados'),
   ).toBeVisible();
+  await page.getByText('Cómo imprimir').click();
   await expect(
     page.getByRole('button', { name: 'Descargar calibración PDF' }),
   ).toBeVisible();

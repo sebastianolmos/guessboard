@@ -173,6 +173,8 @@ export interface SessionState {
   activeView: ViewId;
   activeCharacterId: string | null;
   editorFocusRequest: EditorFocusRequest | null;
+  nameCorrectionFlow: boolean;
+  sheetSelectionPosition: number | null;
   visibleSide: SheetSide;
   includeCutMarks: boolean;
   includeTitleBar: boolean;
@@ -226,6 +228,7 @@ export interface SessionState {
     focusField?: EditorFocusField,
   ) => void;
   clearEditorFocusRequest: () => void;
+  setSheetSelectionPosition: (position: number | null) => void;
   close: () => void;
 }
 
@@ -943,6 +946,8 @@ export function createSessionStore(
           activeView: snapshot.activeView,
           activeCharacterId: snapshot.activeCharacterId,
           editorFocusRequest: null,
+          nameCorrectionFlow: false,
+          sheetSelectionPosition: null,
           visibleSide: snapshot.visibleSide,
           includeCutMarks: snapshot.includeCutMarks,
           includeTitleBar: snapshot.includeTitleBar,
@@ -1025,6 +1030,8 @@ export function createSessionStore(
         activeView: 'gallery',
         activeCharacterId: null,
         editorFocusRequest: null,
+        nameCorrectionFlow: false,
+        sheetSelectionPosition: null,
         visibleSide: 'blue',
         includeCutMarks: false,
         includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
@@ -1066,6 +1073,8 @@ export function createSessionStore(
       activeView: 'gallery',
       activeCharacterId: null,
       editorFocusRequest: null,
+      nameCorrectionFlow: false,
+      sheetSelectionPosition: null,
       visibleSide: 'blue',
       includeCutMarks: false,
       includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
@@ -1082,7 +1091,11 @@ export function createSessionStore(
       draftError: null,
 
       setActiveView(view) {
-        set({ activeView: view, editorFocusRequest: null });
+        set({
+          activeView: view,
+          editorFocusRequest: null,
+          nameCorrectionFlow: false,
+        });
       },
 
       setVisibleSide(side) {
@@ -1365,6 +1378,8 @@ export function createSessionStore(
           activeView: manifest.activeView,
           activeCharacterId: manifest.activeCharacterId,
           editorFocusRequest: null,
+          nameCorrectionFlow: false,
+          sheetSelectionPosition: null,
           visibleSide: manifest.visibleSide,
           includeCutMarks: manifest.includeCutMarks,
           includeTitleBar: manifest.includeTitleBar,
@@ -1832,6 +1847,7 @@ export function createSessionStore(
           editorFocusRequest: focusField
             ? { characterId, field: focusField }
             : null,
+          nameCorrectionFlow: focusField === 'name',
         });
       },
 
@@ -1841,6 +1857,26 @@ export function createSessionStore(
         }
 
         set({ editorFocusRequest: null });
+      },
+
+      setSheetSelectionPosition(position) {
+        const current = get();
+
+        if (position !== null) {
+          if (
+            !Number.isInteger(position) ||
+            position < 0 ||
+            position >= current.slots.length
+          ) {
+            return;
+          }
+        }
+
+        if (current.sheetSelectionPosition === position) {
+          return;
+        }
+
+        set({ sheetSelectionPosition: position });
       },
 
       close() {
@@ -1866,6 +1902,8 @@ export function createSessionStore(
           activeView: 'gallery',
           activeCharacterId: null,
           editorFocusRequest: null,
+          nameCorrectionFlow: false,
+          sheetSelectionPosition: null,
           visibleSide: 'blue',
           includeCutMarks: false,
           includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,

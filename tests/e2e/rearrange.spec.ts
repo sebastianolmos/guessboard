@@ -135,7 +135,7 @@ test('drags occupied and empty positions consistently on both sides and cancels 
     page.getByText(/^Intercambiadas la posición 1 \(ana\) y la posición 2/),
   ).toBeVisible();
 
-  await page.getByRole('button', { name: 'Lado rojo' }).click();
+  await page.getByRole('button', { name: 'Rojo' }).click();
   await expect(page.getByTestId('sheet-preview')).toHaveAttribute(
     'data-side',
     'red',
@@ -199,7 +199,7 @@ test('drags occupied and empty positions consistently on both sides and cancels 
     }),
   ).toBeVisible();
 
-  await page.getByRole('button', { name: 'Lado azul' }).click();
+  await page.getByRole('button', { name: 'Azul' }).click();
   await expect(secretCellForMainPosition(page, 3)).toHaveAttribute(
     'data-character-id',
     secondId!,

@@ -966,6 +966,33 @@ describe('session store names and navigation', () => {
       snapshot.editorFocusRequest,
     );
   });
+
+  it('tracks the transient correction flow and sheet selection context', async () => {
+    const harness = createHarness();
+    await harness.store
+      .getState()
+      .importFiles([makeFile('uno.jpg'), makeFile('dos.jpg')]);
+    const [firstId] = Object.keys(harness.store.getState().characters);
+
+    expect(harness.store.getState().nameCorrectionFlow).toBe(false);
+    expect(harness.store.getState().sheetSelectionPosition).toBeNull();
+
+    harness.store.getState().setSheetSelectionPosition(1);
+    expect(harness.store.getState().sheetSelectionPosition).toBe(1);
+    harness.store.getState().setSheetSelectionPosition(99);
+    expect(harness.store.getState().sheetSelectionPosition).toBe(1);
+    harness.store.getState().setSheetSelectionPosition(null);
+    expect(harness.store.getState().sheetSelectionPosition).toBeNull();
+
+    harness.store.getState().openCharacterInEditor(firstId!, 'name');
+    expect(harness.store.getState().nameCorrectionFlow).toBe(true);
+    harness.store.getState().openCharacterInEditor(firstId!);
+    expect(harness.store.getState().nameCorrectionFlow).toBe(false);
+
+    harness.store.getState().openCharacterInEditor(firstId!, 'name');
+    harness.store.getState().setActiveView('sheet');
+    expect(harness.store.getState().nameCorrectionFlow).toBe(false);
+  });
 });
 
 describe('session store replacement', () => {

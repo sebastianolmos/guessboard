@@ -286,6 +286,11 @@
   padding-bottom: 8px;
 }
 
+.workspace.workspaceSheet {
+  width: min(100%, 1224px);
+  padding-top: 16px;
+}
+
 .panel {
   display: grid;
   gap: 24px;
@@ -522,6 +527,39 @@
 .editorEmpty .sectionText {
   margin-top: 0;
   max-width: 28rem;
+}
+
+.editorCorrectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 16px;
+  background: var(--color-warning-bg);
+  border: 1px solid #f0d48a;
+  border-radius: var(--radius-field);
+}
+
+.editorCorrectionSummary {
+  margin: 0;
+  color: var(--color-warning);
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.editorCorrectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.editorCorrectionActions .secondaryButton,
+.editorCorrectionActions .primaryButton {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 1rem;
 }
 
 .editorTopBar {
@@ -2304,6 +2342,10 @@
 
 .sheetSideButton {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-height: 44px;
   padding: 8px 16px;
   border: 2px solid transparent;
@@ -2600,6 +2642,403 @@
 
 .calibration .sectionText {
   margin-bottom: 16px;
+}
+
+.sheetView {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sheetLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 750fr) minmax(0, 392fr);
+  align-items: start;
+  gap: 34px;
+  min-width: 0;
+}
+
+.sheetPreviewPanel,
+.sheetInspector {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+  background: var(--color-white);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 4px 0 var(--color-shadow-tint);
+}
+
+.sheetPreviewPanel {
+  align-content: start;
+}
+
+.sheetInspector {
+  align-content: start;
+  gap: 16px;
+}
+
+.sheetToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+.sheetToolbarControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sheetToolbar .sheetSideSwitch {
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.sheetToolbar .sheetSideButton {
+  min-width: 72px;
+  border-radius: 999px;
+  padding: 8px 18px;
+}
+
+.sheetToolbar .sheetSideButtonActive {
+  border-color: var(--color-violet);
+  background: var(--color-sky-tint);
+  box-shadow:
+    inset 0 0 0 1px var(--color-violet),
+    0 0 0 2px rgb(136 70 206 / 15%);
+}
+
+.sheetExpandButton {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 1rem;
+}
+
+.sheetEnlargedFrame {
+  width: 100%;
+  min-width: 0;
+}
+
+.sheetEnlargedFrame .sheetFrame {
+  padding: 12px;
+}
+
+.sheetContextBar {
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.sheetArrangementStatus {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.sheetContextActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheetContextActions > * {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 1rem;
+}
+
+.sheetSelectedName {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.inspectorSection {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.inspectorHeading {
+  margin: 0;
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.125rem;
+  line-height: 1.375rem;
+}
+
+.sheetTitleField .textInput {
+  width: 100%;
+}
+
+.sheetSwitchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  color: var(--color-navy);
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.sheetSwitch {
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  background: var(--color-disabled-bg);
+  border: 2px solid var(--color-outline);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-panel),
+    border-color var(--motion-panel);
+}
+
+.sheetSwitch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  background: var(--color-white);
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgb(20 41 75 / 25%);
+  transition: transform var(--motion-panel);
+}
+
+.sheetSwitch:checked {
+  background: var(--color-violet);
+  border-color: var(--color-violet);
+}
+
+.sheetSwitch:checked::after {
+  transform: translateX(18px);
+}
+
+.sheetSwitch:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.sheetSwitch:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.sheetReadiness {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.sheetIssueRow {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 10px 12px;
+  background: var(--color-warning-bg);
+  border: 1px solid #f0d48a;
+  border-radius: var(--radius-field);
+}
+
+.sheetIssueText {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--color-warning);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.sheetIssueText svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.sheetIssueRow .secondaryButton {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 1rem;
+}
+
+.sheetReadyMessage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--color-success);
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.35;
+  background: var(--color-success-bg);
+  border: 1px solid #b8e3d9;
+  border-radius: var(--radius-field);
+}
+
+.sheetExportCard {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--page);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-tile);
+}
+
+.sheetExportCard .primaryButton {
+  width: 100%;
+  min-height: 52px;
+}
+
+.sheetExportNote {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.sheetExportCard .status {
+  min-height: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.sheetPrintHelp {
+  padding-top: 2px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.sheetPrintSummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sheetPrintSummary::-webkit-details-marker {
+  display: none;
+}
+
+.sheetPrintSummary::after {
+  content: '▾';
+  margin-left: auto;
+  color: var(--color-muted);
+}
+
+.sheetPrintHelp[open] .sheetPrintSummary::after {
+  content: '▴';
+}
+
+.sheetPrintSummary:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.sheetPrintBody {
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.sheetPrintBody .calibration {
+  padding-top: 12px;
+}
+
+.sheetPrintBody .calibration .sectionTitle {
+  font-size: 1.05rem;
+  line-height: 1.35rem;
+}
+
+.dialog.dialogWide {
+  width: min(100%, 1120px);
+}
+
+@media (max-width: 1199px) {
+  .sheetLayout {
+    gap: 20px;
+  }
+
+  .sheetPreviewPanel,
+  .sheetInspector {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 899px) {
+  .sheetLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .sheetPreviewPanel,
+  .sheetInspector {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 599px) {
+  .sheetToolbar {
+    align-items: stretch;
+  }
+
+  .sheetToolbarControls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .sheetExpandButton {
+    flex: 1 1 auto;
+  }
+
+  .sheetToolbar .sheetSideSwitch {
+    flex: 1 1 auto;
+  }
+
+  .sheetToolbar .sheetSideButton {
+    flex: 1 1 0;
+  }
+
+  .sheetContextActions > * {
+    flex: 1 1 9rem;
+  }
 }
 
 .backdrop {
@@ -2984,7 +3423,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .progressFill {
+  .progressFill,
+  .sheetSwitch,
+  .sheetSwitch::after {
     transition: none;
   }
 

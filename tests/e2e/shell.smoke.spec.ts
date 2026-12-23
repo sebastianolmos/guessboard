@@ -67,6 +67,7 @@ test('serves the Spanish GuessBoard shell at the site root', async ({
   expect(await hasNoHorizontalOverflow(page)).toBe(true);
 
   await navigation.getByRole('button', { name: 'Lámina' }).click();
+  await page.getByText('Cómo imprimir').click();
   await expect(
     page.getByRole('button', { name: 'Descargar calibración PDF' }),
   ).toBeVisible();
@@ -239,6 +240,7 @@ test('downloads a one-page A4 landscape calibration PDF', async ({ page }) => {
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Lámina' }).click();
+  await page.getByText('Cómo imprimir').click();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Descargar calibración PDF' }).click();

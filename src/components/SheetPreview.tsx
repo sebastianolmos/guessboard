@@ -80,7 +80,6 @@ interface SheetPreviewProps {
   onCancelSelection: () => void;
   onDragStart: () => void;
   onDragCancel: () => void;
-  onToggleSide: () => void;
   includeTitleBar: boolean;
   colorGridLines: boolean;
   title: string;
@@ -178,15 +177,12 @@ export function SheetPreview({
   onCancelSelection,
   onDragStart,
   onDragCancel,
-  onToggleSide,
   includeTitleBar,
   colorGridLines,
   title,
 }: SheetPreviewProps) {
   const scene = createSheetScene(GUESSBOARD_TEMPLATE, side, { main: slots });
   const sideDescription = SIDE_DESCRIPTIONS[side];
-  const otherSide: SheetSide = side === 'blue' ? 'red' : 'blue';
-  const otherSideDescription = SIDE_DESCRIPTIONS[otherSide];
   const sideColor = SHEET_SIDE_COLORS[side];
   const sideColorCss = rgbToCss(sideColor);
   const gridLineColor = colorGridLines ? sideColorCss : SHEET_INK_CSS;
@@ -271,20 +267,8 @@ export function SheetPreview({
       onDragCancel={handleDragCancel}
     >
       <figure className={styles.sheetPreview}>
-        <figcaption className={styles.sheetPreviewHeader}>
-          <span className={styles.previewLabel}>Vista previa de la lámina</span>
-          <div className={styles.sheetPreviewSideMeta}>
-            <button
-              type="button"
-              className={styles.sheetSideQuickButton}
-              onClick={onToggleSide}
-            >
-              Cambiar a {otherSideDescription}
-            </button>
-            <span className={styles.sheetCaption}>
-              Lado {sideDescription} · página {scene.page} de 2
-            </span>
-          </div>
+        <figcaption className={styles.visuallyHidden}>
+          Vista previa de la lámina, lado {sideDescription}
         </figcaption>
         <div className={styles.sheetFrame}>
           <svg
@@ -303,6 +287,7 @@ export function SheetPreview({
             onKeyDown={(event) => {
               if (event.key === 'Escape' && selectedPosition !== null) {
                 event.preventDefault();
+                event.stopPropagation();
                 onCancelSelection();
               }
             }}

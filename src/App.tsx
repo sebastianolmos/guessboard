@@ -170,7 +170,7 @@ function SessionShell() {
       <div
         className={`${styles.workspace} ${
           activeView === 'editor' ? styles.workspaceEditor : ''
-        }`}
+        } ${activeView === 'sheet' ? styles.workspaceSheet : ''}`}
       >
         {!sessionHydrated ? (
           <section className={styles.panel} aria-live="polite">

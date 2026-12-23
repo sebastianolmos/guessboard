@@ -71,6 +71,13 @@ function navigation(page: Page) {
   return page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
 }
 
+async function openPrintHelp(page: Page) {
+  const details = page.locator('details', { hasText: 'Cómo imprimir' });
+  if (!(await details.evaluate((element) => element.hasAttribute('open')))) {
+    await details.locator('summary').click();
+  }
+}
+
 test('autosaves locally, restores after reload and can discard the draft', async ({
   page,
 }) => {
@@ -113,12 +120,12 @@ test('autosaves locally, restores after reload and can discard the draft', async
   const sheet = page.getByTestId('sheet-preview');
   await sheet.locator('[data-cell-kind="main"][data-cell-index="0"]').click();
   await sheet.locator('[data-cell-kind="main"][data-cell-index="1"]').click();
-  await page.getByRole('button', { name: 'Lado rojo' }).click();
+  await page.getByRole('button', { name: 'Rojo' }).click();
   await page.getByLabel('Título de la lámina').fill('Animales');
-  await page.getByText('Opciones de la lámina').click();
   await page
     .getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' })
     .uncheck();
+  await openPrintHelp(page);
   await page.getByRole('checkbox', { name: 'Incluir marcas de corte' }).check();
   await expect(page.getByText('Borrador guardado')).toBeVisible();
 
@@ -134,10 +141,10 @@ test('autosaves locally, restores after reload and can discard the draft', async
     page.getByText('24 de 24 personajes seleccionados'),
   ).toBeVisible();
   await expect(page.getByLabel('Título de la lámina')).toHaveValue('Animales');
-  await page.getByText('Opciones de la lámina').click();
   await expect(
     page.getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' }),
   ).not.toBeChecked();
+  await openPrintHelp(page);
   await expect(
     page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
   ).toBeChecked();
@@ -162,10 +169,11 @@ test('autosaves locally, restores after reload and can discard the draft', async
   );
 
   const downloadPromise = page.waitForEvent('download');
-  await expect(
-    page.getByRole('button', { name: 'Descargar lámina PDF' }),
-  ).toBeEnabled();
-  await page.getByRole('button', { name: 'Descargar lámina PDF' }).click();
+  const downloadButton = page.getByRole('button', {
+    name: /^(Descargar PDF|Descargar de nuevo)$/,
+  });
+  await expect(downloadButton).toBeEnabled();
+  await downloadButton.click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('guessboard-lamina.pdf');
   const path = await download.path();

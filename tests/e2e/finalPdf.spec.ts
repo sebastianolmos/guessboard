@@ -136,6 +136,13 @@ function navigation(page: Page) {
   return page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
 }
 
+async function openPrintHelp(page: Page) {
+  const details = page.locator('details', { hasText: 'Cómo imprimir' });
+  if (!(await details.evaluate((element) => element.hasAttribute('open')))) {
+    await details.locator('summary').click();
+  }
+}
+
 async function importFiles(
   page: Page,
   files: readonly {
@@ -162,8 +169,12 @@ function makeNames(prefix: string, count = 24): string[] {
 }
 
 async function fetchSheetDownload(page: Page): Promise<Buffer> {
+  const button = page.getByRole('button', {
+    name: /^(Descargar PDF|Descargar de nuevo|Reintentar)$/,
+  });
+  await expect(button).toBeEnabled();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Descargar lámina PDF' }).click();
+  await button.click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('guessboard-lamina.pdf');
   const path = await download.path();
@@ -390,14 +401,15 @@ test('links incomplete work to fixes and disables final export', async ({
   ).toBeVisible();
 
   await expect(
-    page.getByRole('button', { name: 'Descargar lámina PDF' }),
+    page.getByRole('button', { name: 'Descargar PDF' }),
   ).toBeDisabled();
   await expect(
-    page.getByText('Aún faltan 23 personajes por seleccionar.'),
+    page.getByText(/^Faltan 23 personajes por seleccionar/),
   ).toBeVisible();
+  await openPrintHelp(page);
   await expect(
     page.getByText(
-      /Imprime las dos páginas al 100 % \(tamaño real\), sin ajustar a la página\./,
+      /Imprime las dos páginas en A4 horizontal al 100 % \(tamaño real\), sin ajustar a la página\./,
     ),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Añadir personajes' }).click();
@@ -443,9 +455,10 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
   const sheet = page.getByTestId('sheet-preview');
   await sheet.locator('[data-cell-kind="main"][data-cell-index="0"]').click();
   await sheet.locator('[data-cell-kind="main"][data-cell-index="1"]').click();
-  await page.getByRole('button', { name: 'Lado rojo' }).click();
+  await page.getByRole('button', { name: 'Rojo' }).click();
   await expect(sheet).toHaveAttribute('data-side', 'red');
 
+  await openPrintHelp(page);
   const cutMarks = page.getByRole('checkbox', {
     name: 'Incluir marcas de corte',
   });
@@ -485,11 +498,7 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
     plainImages.filter((image) => image.width === 244 && image.height === 239),
   ).toHaveLength(24);
   expect(plainImages.some((image) => image.width <= 1)).toBe(false);
-  await expect(
-    page.getByText(
-      /^PDF descargado\. Imprime las dos páginas en A4 horizontal a tamaño real \(100 %\)/,
-    ),
-  ).toBeVisible();
+  await expect(page.getByText(/^¡Tu PDF está listo!$/)).toBeVisible();
   await expect(sheet).toHaveAttribute('data-side', 'red');
 
   await cutMarks.check();
@@ -653,21 +662,21 @@ test('customizes the title bar and side-colored grids from the collapsible optio
     CREDIT_TEXT,
   );
 
-  await page.getByRole('button', { name: 'Cambiar a rojo' }).click();
+  const sideSelector = page.getByRole('group', {
+    name: 'Lado de la lámina',
+  });
+  await expect(sideSelector.getByRole('button')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /Cambiar a/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rojo' }).click();
   await expect(sheet).toHaveAttribute('data-side', 'red');
-  await expect(
-    page.getByRole('button', { name: 'Cambiar a azul' }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rojo' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(titleBar).toHaveAttribute('data-side', 'red');
   await expect(titleBarBackground).toHaveAttribute('fill', 'rgb(220, 38, 38)');
   await expect(firstBorderLine).toHaveAttribute('stroke', 'rgb(220, 38, 38)');
 
-  const details = page.locator('details', {
-    has: page.getByText('Opciones de la lámina'),
-  });
-  await expect(details).not.toHaveAttribute('open');
-  await page.getByText('Opciones de la lámina').click();
-  await expect(details).toHaveAttribute('open');
   const titleBarOption = page.getByRole('checkbox', {
     name: 'Mostrar barra de título',
   });
@@ -816,12 +825,13 @@ test('recovers from a failed browser export and bounds image bitmaps during down
     };
   });
 
-  await page.getByRole('button', { name: 'Descargar lámina PDF' }).click();
+  await page.getByRole('button', { name: 'Descargar PDF' }).click();
   await expect(
     page.getByText(
-      /^No se pudo generar el PDF\. Tus cambios siguen intactos; inténtalo de nuevo\./,
+      /^No se pudo generar el PDF\. Tus cambios siguen intactos\.$/,
     ),
   ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeEnabled();
   const failedStats = await page.evaluate(() => {
     const w = window as unknown as {
       __sheetStats: {
@@ -861,6 +871,7 @@ test('recovers from a failed browser export and bounds image bitmaps during down
     w.__sheetStats.canvases = [];
     w.__restoreSheetToBlob();
   });
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeEnabled();
 
   const bytes = await fetchSheetDownload(page);
   const document = await PDFDocument.load(bytes);

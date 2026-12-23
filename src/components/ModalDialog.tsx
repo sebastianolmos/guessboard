@@ -35,6 +35,7 @@ interface ModalDialogProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   returnFocusRef?: RefObject<HTMLElement | null>;
   dismissible?: boolean;
+  wide?: boolean;
   children: ReactNode;
 }
 
@@ -45,6 +46,7 @@ export function ModalDialog({
   initialFocusRef,
   returnFocusRef,
   dismissible = true,
+  wide = false,
   children,
 }: ModalDialogProps) {
   const titleId = useId();
@@ -125,7 +127,7 @@ export function ModalDialog({
     >
       <div
         ref={dialogRef}
-        className={styles.dialog}
+        className={`${styles.dialog} ${wide ? styles.dialogWide : ''}`}
         role={role}
         aria-modal="true"
         aria-labelledby={titleId}

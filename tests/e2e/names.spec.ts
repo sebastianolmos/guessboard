@@ -260,10 +260,8 @@ test('opens a blocked character in the editor with the name field focused', asyn
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
     .getByRole('button', { name: 'Lámina' })
     .click();
-  await page.getByRole('button', { name: 'Lado rojo' }).click();
-  await page
-    .getByRole('button', { name: `Corregir a ${longName} en el Editor` })
-    .click();
+  await page.getByRole('button', { name: 'Rojo' }).click();
+  await page.getByRole('button', { name: 'Corregir nombres' }).click();
 
   const nameInput = page.getByRole('textbox', { name: 'Nombre completo' });
   await expect(nameInput).toBeVisible();

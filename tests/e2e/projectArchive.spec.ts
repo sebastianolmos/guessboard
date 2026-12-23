@@ -39,12 +39,20 @@ function navigation(page: Page) {
   return page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
 }
 
+async function openPrintHelp(page: Page) {
+  const details = page.locator('details', { hasText: 'Cómo imprimir' });
+  if (!(await details.evaluate((element) => element.hasAttribute('open')))) {
+    await details.locator('summary').click();
+  }
+}
+
 async function downloadSheetPdf(page: Page): Promise<Uint8Array> {
-  await expect(
-    page.getByRole('button', { name: 'Descargar lámina PDF' }),
-  ).toBeEnabled();
+  const button = page.getByRole('button', {
+    name: /^(Descargar PDF|Descargar de nuevo)$/,
+  });
+  await expect(button).toBeEnabled();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Descargar lámina PDF' }).click();
+  await button.click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('guessboard-lamina.pdf');
   const path = await download.path();
@@ -107,12 +115,12 @@ test('saves and reopens a named local project with all session state and draft s
   const sheet = page.getByTestId('sheet-preview');
   await sheet.locator('[data-cell-kind="main"][data-cell-index="0"]').click();
   await sheet.locator('[data-cell-kind="main"][data-cell-index="1"]').click();
-  await page.getByRole('button', { name: 'Lado rojo' }).click();
+  await page.getByRole('button', { name: 'Rojo' }).click();
   await page.getByLabel('Título de la lámina').fill('Animales de José');
-  await page.getByText('Opciones de la lámina').click();
   await page
     .getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' })
     .uncheck();
+  await openPrintHelp(page);
   await page.getByRole('checkbox', { name: 'Incluir marcas de corte' }).check();
 
   const pdfBefore = await downloadSheetPdf(page);
@@ -262,6 +270,7 @@ test('saves and reopens a named local project with all session state and draft s
   await expect(
     page.getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' }),
   ).not.toBeChecked();
+  await openPrintHelp(page);
   await expect(
     page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
   ).toBeChecked();
@@ -307,10 +316,10 @@ test('saves and reopens a named local project with all session state and draft s
     'Animales de José',
   );
   await expect(sheet).toHaveAttribute('data-side', 'red');
-  await page.getByText('Opciones de la lámina').click();
   await expect(
     page.getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' }),
   ).not.toBeChecked();
+  await openPrintHelp(page);
   await expect(
     page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
   ).toBeChecked();

@@ -32,6 +32,12 @@ export function EditorView({ headingRef }: EditorViewProps) {
   const setActiveCharacter = useSessionStore(
     (state) => state.setActiveCharacter,
   );
+  const nameCorrectionFlow = useSessionStore(
+    (state) => state.nameCorrectionFlow,
+  );
+  const openCharacterInEditor = useSessionStore(
+    (state) => state.openCharacterInEditor,
+  );
   const stripRef = useRef<HTMLUListElement>(null);
   const activeThumbRef = useRef<HTMLButtonElement>(null);
   const [canScrollStripLeft, setCanScrollStripLeft] = useState(false);
@@ -67,6 +73,28 @@ export function EditorView({ headingRef }: EditorViewProps) {
   const activeCounterLabel = activeEntry
     ? `Personaje ${activeEntry.position} de ${MAIN_SLOT_COUNT}`
     : 'Personaje de Imágenes extra';
+  const pendingNameEntries = readiness.characters.filter(
+    (entry) => !entry.nameReady,
+  );
+  const activeReadinessIndex = readiness.characters.findIndex(
+    (entry) => entry.characterId === activeCharacterId,
+  );
+  const nextPendingNameId =
+    pendingNameEntries.find(
+      (entry) =>
+        entry.characterId !== activeCharacterId &&
+        (readiness.characters.indexOf(entry) > activeReadinessIndex ||
+          activeReadinessIndex === -1),
+    )?.characterId ??
+    pendingNameEntries.find((entry) => entry.characterId !== activeCharacterId)
+      ?.characterId ??
+    null;
+  const correctionSummary =
+    pendingNameEntries.length === 0
+      ? 'Todos los nombres están listos.'
+      : pendingNameEntries.length === 1
+        ? 'Queda 1 nombre por corregir.'
+        : `Quedan ${pendingNameEntries.length} nombres por corregir.`;
 
   const updateStripScrollState = useCallback(() => {
     const strip = stripRef.current;
@@ -166,6 +194,39 @@ export function EditorView({ headingRef }: EditorViewProps) {
       >
         Editar
       </h2>
+
+      {nameCorrectionFlow ? (
+        <div
+          className={styles.editorCorrectionBar}
+          aria-label="Corrección de nombres"
+        >
+          <p className={styles.editorCorrectionSummary} role="status">
+            Corrigiendo nombres. {correctionSummary}
+          </p>
+          <div className={styles.editorCorrectionActions}>
+            {nextPendingNameId ? (
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => openCharacterInEditor(nextPendingNameId, 'name')}
+              >
+                Siguiente pendiente
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={
+                nextPendingNameId
+                  ? styles.secondaryButton
+                  : styles.primaryButton
+              }
+              onClick={() => setActiveView('sheet')}
+            >
+              Volver a mi lámina
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className={styles.editorTopBar}>
         <button

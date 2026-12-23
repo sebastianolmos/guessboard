@@ -119,6 +119,10 @@ function renderApp(harness = createAppHarness()) {
   return harness;
 }
 
+function openPrintHelp() {
+  fireEvent.click(screen.getByText('Cómo imprimir'));
+}
+
 function getImportInput(): HTMLInputElement {
   return screen.getByLabelText('Elegir imágenes') as HTMLInputElement;
 }
@@ -315,6 +319,7 @@ describe('App shell and navigation', () => {
       name: 'Lámina',
     });
     await waitFor(() => expect(sheetHeading).toHaveFocus());
+    openPrintHelp();
     expect(
       screen.getByRole('button', { name: 'Descargar calibración PDF' }),
     ).toBeVisible();
@@ -335,6 +340,15 @@ describe('App shell and navigation', () => {
     renderApp();
 
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    expect(
+      screen.queryByRole('button', { name: 'Descargar calibración PDF' }),
+    ).not.toBeVisible();
+    openPrintHelp();
+    expect(
+      screen.getByText(
+        /Imprime las dos páginas en A4 horizontal al 100 % \(tamaño real\), sin ajustar a la página\./,
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: 'Descargar calibración PDF' }),
     );
@@ -1039,6 +1053,7 @@ describe('Gallery replacement, navigation and removal', () => {
     expect(
       await screen.findByText('1 de 24 personajes seleccionados'),
     ).toBeInTheDocument();
+    openPrintHelp();
     expect(
       screen.getByRole('button', { name: 'Descargar calibración PDF' }),
     ).toBeVisible();
@@ -1804,11 +1819,11 @@ describe('Sheet preview', () => {
 
     expect(sheet).toHaveAttribute('data-side', 'blue');
     expect(screen.getByRole('group', { name: 'Lámina lado azul' })).toBe(sheet);
-    expect(screen.getByRole('button', { name: 'Lado azul' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Azul' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(screen.getByRole('button', { name: 'Lado rojo' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Rojo' })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
@@ -1907,18 +1922,18 @@ describe('Sheet preview', () => {
       `${zoomedFraming.secret.x} ${zoomedFraming.secret.y} ${zoomedFraming.secret.width} ${zoomedFraming.secret.height}`,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rojo' }));
 
     const redSheet = getSheetPreview();
     expect(redSheet).toHaveAttribute('data-side', 'red');
     expect(screen.getByRole('group', { name: 'Lámina lado rojo' })).toBe(
       redSheet,
     );
-    expect(screen.getByRole('button', { name: 'Lado azul' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Azul' })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
-    expect(screen.getByRole('button', { name: 'Lado rojo' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Rojo' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -1978,7 +1993,7 @@ describe('Sheet preview', () => {
       );
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
     await screen.findByRole('heading', { level: 2, name: 'Editar' });
     fireEvent.change(screen.getByLabelText('Nombre completo'), {
       target: { value: '  José Peña  ' },
@@ -1996,7 +2011,7 @@ describe('Sheet preview', () => {
       );
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rojo' }));
     for (const cell of characterCells()) {
       expect(cell).toHaveAttribute('data-cell-status', 'ready');
       expect(cell.querySelector('[data-role="label-text"]')).toHaveTextContent(
@@ -2008,7 +2023,7 @@ describe('Sheet preview', () => {
       'red',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
     await screen.findByRole('heading', { level: 2, name: 'Editar' });
     const longName = 'Alejandra Maximiliana de la Fuente';
     fireEvent.change(screen.getByLabelText('Nombre completo'), {
@@ -2047,8 +2062,107 @@ describe('Sheet preview', () => {
         .querySelectorAll('[data-role="empty-placeholder"]'),
     ).toHaveLength(46);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lado azul' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Azul' }));
     checkBlockedCells();
+  });
+
+  it('uses one labeled side selector and opens an enlarged preview dialog', async () => {
+    await importSelectedAndOpenSheet(['ana', 'bruno']);
+
+    const sideSelector = screen.getByRole('group', {
+      name: 'Lado de la lámina',
+    });
+    expect(within(sideSelector).getAllByRole('button')).toHaveLength(2);
+    expect(
+      within(sideSelector).getByRole('button', { name: 'Azul' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(sideSelector).getByRole('button', { name: 'Rojo' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.queryByRole('button', { name: /Cambiar a/ }),
+    ).not.toBeInTheDocument();
+
+    const expandButton = screen.getByRole('button', { name: 'Ampliar' });
+    fireEvent.click(expandButton);
+    const dialog = screen.getByRole('dialog', { name: 'Lámina ampliada' });
+    expect(dialog).toContainElement(getSheetPreview() as HTMLElement);
+    expect(getSheetPreview()).toHaveAttribute('data-side', 'blue');
+
+    fireEvent.click(within(sideSelector).getByRole('button', { name: 'Rojo' }));
+    expect(getSheetPreview()).toHaveAttribute('data-side', 'red');
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(
+      screen.queryByRole('dialog', { name: 'Lámina ampliada' }),
+    ).not.toBeInTheDocument();
+    expect(expandButton).toHaveFocus();
+    expect(getSheetPreview()).toHaveAttribute('data-side', 'red');
+  });
+
+  it('corrects pending names in sequence and returns to the preserved sheet side', async () => {
+    const harness = await importSelectedAndOpenSheet(['ana', 'bruno']);
+    const [anaId, brunoId] = harness.store.getState().slots as [string, string];
+    const longName = 'Alejandra Maximiliana de la Fuente';
+
+    act(() => {
+      harness.store.getState().setCharacterName(anaId, longName);
+      harness.store.getState().setCharacterName(brunoId, longName);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Rojo' }));
+
+    expect(
+      screen.getByText(
+        /^Hay 2 personajes con etiquetas que no se pueden imprimir/,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir nombres' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
+    expect(harness.store.getState().activeCharacterId).toBe(anaId);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Nombre completo')).toHaveFocus(),
+    );
+    expect(
+      screen.getByText(/Corrigiendo nombres\. Quedan 2 nombres por corregir\./),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Siguiente pendiente' }),
+    );
+    expect(harness.store.getState().activeCharacterId).toBe(brunoId);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Nombre completo')).toHaveValue(longName),
+    );
+    expect(screen.getByLabelText('Nombre completo')).toHaveFocus();
+
+    fireEvent.change(screen.getByLabelText('Nombre completo'), {
+      target: { value: 'Bruno' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Siguiente pendiente' }),
+    );
+    expect(harness.store.getState().activeCharacterId).toBe(anaId);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Nombre completo')).toHaveValue(longName),
+    );
+    fireEvent.change(screen.getByLabelText('Nombre completo'), {
+      target: { value: 'Ana' },
+    });
+    expect(
+      screen.getByText(
+        /Corrigiendo nombres\. Todos los nombres están listos\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Siguiente pendiente' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a mi lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    expect(getSheetPreview()).toHaveAttribute('data-side', 'red');
+    expect(
+      screen.queryByText(/etiquetas que no se pueden imprimir/),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -2161,12 +2275,11 @@ describe('Sheet rearrangement', () => {
         /^Posición 1 \(ana\) seleccionada\. Elige otra casilla\./,
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText('ana · posición 1')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Abrir encuadre de ana' }),
+      screen.getByRole('button', { name: 'Editar personaje' }),
     ).toBeEnabled();
-    expect(
-      screen.getByRole('button', { name: 'Cancelar selección' }),
-    ).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeEnabled();
 
     fireEvent.keyDown(firstBlueCell, { key: 'Escape' });
 
@@ -2178,11 +2291,11 @@ describe('Sheet rearrangement', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Cancelar selección' }),
-    ).toBeDisabled();
+      screen.queryByRole('button', { name: 'Editar personaje' }),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Abrir encuadre' }),
-    ).toBeDisabled();
+      screen.queryByRole('button', { name: 'Cancelar' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(firstBlueCell);
     fireEvent.click(firstBlueCell);
@@ -2205,7 +2318,7 @@ describe('Sheet rearrangement', () => {
     expect(secondBlueCell).toHaveAttribute('aria-pressed', 'false');
     expectSwappedMappings(brunoId, anaId, 'bruno', 'ana');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rojo' }));
     expect(getSheetPreview()).toHaveAttribute('data-side', 'red');
     expectSwappedMappings(brunoId, anaId, 'bruno', 'ana');
 
@@ -2230,7 +2343,7 @@ describe('Sheet rearrangement', () => {
     ).toBeInTheDocument();
     expectSwappedMappings(anaId, brunoId, 'ana', 'bruno');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lado azul' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Azul' }));
     expectSwappedMappings(anaId, brunoId, 'ana', 'bruno');
   });
 
@@ -2264,7 +2377,7 @@ describe('Sheet rearrangement', () => {
       characterId,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rojo' }));
     sheet = getSheetPreview();
     expect(mainCell(sheet, 0)).toHaveAttribute('data-character-id', '');
     expect(mainCell(sheet, 1)).toHaveAttribute(
@@ -2283,14 +2396,14 @@ describe('Sheet rearrangement', () => {
     fireEvent.click(mainCell(sheet, 0));
     expect(screen.getByText(/^Posición 1 vacía seleccionada/)).toBeVisible();
     expect(
-      screen.getByRole('button', { name: 'Abrir encuadre' }),
+      screen.getByRole('button', { name: 'Editar personaje' }),
     ).toBeDisabled();
     fireEvent.click(mainCell(sheet, 1));
 
     expect(harness.store.getState().slots[0]).toBe(characterId);
     expect(harness.store.getState().slots[1]).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lado azul' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Azul' }));
     sheet = getSheetPreview();
     expect(mainCell(sheet, 0)).toHaveAttribute(
       'data-character-id',
@@ -2314,7 +2427,7 @@ describe('Sheet rearrangement', () => {
     const harness = await importSelectedAndOpenSheet(['ana', 'bruno']);
     const [anaId, brunoId] = harness.store.getState().slots as [string, string];
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
     await screen.findByRole('heading', { level: 2, name: 'Editar' });
     fireEvent.click(screen.getByRole('button', { name: 'Posición 1: ana' }));
     const rawName = '  José Peña  ';
@@ -2344,9 +2457,7 @@ describe('Sheet rearrangement', () => {
       'José Peña',
     );
     fireEvent.click(anaCell);
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Abrir encuadre de José Peña' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Editar personaje' }));
 
     await screen.findByRole('heading', { level: 2, name: 'Editar' });
     expect(harness.store.getState().activeCharacterId).toBe(anaId);
@@ -2359,6 +2470,45 @@ describe('Sheet rearrangement', () => {
     expect(
       screen.getByRole('button', { name: 'Posición 2: José Peña' }),
     ).toBeInTheDocument();
+  });
+
+  it('edits a selected character on the red side with a hole and restores the working context', async () => {
+    const harness = await importSelectedAndOpenSheet(['ana', 'bruno']);
+    const anaId = harness.store.getState().slots[0]!;
+    let sheet = getSheetPreview();
+
+    fireEvent.click(mainCell(sheet, 0));
+    fireEvent.click(mainCell(sheet, 2));
+    expect(harness.store.getState().slots[0]).toBeNull();
+    expect(harness.store.getState().slots[2]).toBe(anaId);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rojo' }));
+    sheet = getSheetPreview();
+    expect(mainCell(sheet, 0)).toHaveAttribute('data-character-id', '');
+    fireEvent.click(mainCell(sheet, 2));
+    expect(screen.getByText('ana · posición 3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar personaje' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
+    expect(harness.store.getState().activeCharacterId).toBe(anaId);
+    fireEvent.change(screen.getByLabelText('Nombre completo'), {
+      target: { value: 'Ana María' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ver mi lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+
+    sheet = getSheetPreview();
+    expect(sheet).toHaveAttribute('data-side', 'red');
+    expect(mainCell(sheet, 0)).toHaveAttribute('data-character-id', '');
+    expect(mainCell(sheet, 2)).toHaveAttribute('data-character-id', anaId);
+    expect(mainCell(sheet, 2)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Ana María · posición 3')).toBeInTheDocument();
+    expect(
+      mainCell(sheet, 2).querySelector('[data-role="label-text"]'),
+    ).toHaveTextContent('Ana María');
+    expect(
+      secretCellForPosition(sheet, 3).querySelector('[data-role="label-text"]'),
+    ).toHaveTextContent('Ana María');
   });
 });
 
@@ -2395,10 +2545,10 @@ describe('Sheet final export', () => {
     await importNamesAndOpenSheet(['foto']);
 
     expect(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+      screen.getByRole('button', { name: 'Descargar PDF' }),
     ).toBeDisabled();
     expect(
-      screen.getByText('Aún faltan 23 personajes por seleccionar.'),
+      screen.getByText(/^Faltan 23 personajes por seleccionar/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -2425,27 +2575,33 @@ describe('Sheet final export', () => {
     });
 
     expect(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+      screen.getByRole('button', { name: 'Descargar PDF' }),
     ).toBeDisabled();
-    expect(screen.getByText(/^Posición 1 \(/)).toBeInTheDocument();
-    const fixButton = screen.getByRole('button', {
-      name: `Corregir a ${longName} en el Editor`,
-    });
-    fireEvent.click(fixButton);
+    expect(
+      screen.getByText(
+        /^Hay 1 personaje con etiquetas que no se pueden imprimir/,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Corregir nombres',
+      }),
+    );
     await screen.findByRole('heading', { level: 2, name: 'Editar' });
     expect(harness.store.getState().activeCharacterId).toBe(blockedCharacterId);
     await waitFor(() =>
       expect(screen.getByLabelText('Nombre completo')).toHaveFocus(),
     );
+    expect(
+      screen.getByText(/Corrigiendo nombres\. Queda 1 nombre/),
+    ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Nombre completo'), {
       target: { value: 'Ana' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a mi lámina' }));
     await screen.findByRole('heading', { level: 2, name: 'Lámina' });
-    expect(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
-    ).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeEnabled();
   }, 30_000);
 
   it('downloads the complete sheet with optional cut marks and keeps the visible side', async () => {
@@ -2454,7 +2610,13 @@ describe('Sheet final export', () => {
     const harness = await importNamesAndOpenSheet(readyNames);
     const pdfBytes = new Uint8Array([37, 80, 68, 70]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rojo' }));
+    openPrintHelp();
+    expect(
+      screen.getByText(
+        /Imprime las dos páginas en A4 horizontal al 100 % \(tamaño real\), sin ajustar a la página\./,
+      ),
+    ).toBeInTheDocument();
     const cutMarks = screen.getByRole('checkbox', {
       name: 'Incluir marcas de corte',
     });
@@ -2462,20 +2624,16 @@ describe('Sheet final export', () => {
     fireEvent.click(cutMarks);
     expect(cutMarks).toBeChecked();
     expect(
-      screen.getByText(
-        /Imprime las dos páginas al 100 % \(tamaño real\), sin ajustar a la página\./,
-      ),
+      screen.getByText('El PDF incluye las dos láminas.'),
     ).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
 
     expect(
-      screen.getByRole('button', { name: 'Generando lámina…' }),
+      screen.getByRole('button', { name: 'Preparando tu PDF…' }),
     ).toBeDisabled();
     expect(
-      screen.getByText(/^Generando la lámina PDF con las dos páginas/),
+      screen.getByText(/^Preparando tu PDF con las dos páginas/),
     ).toBeInTheDocument();
     expect(mockedCreateSheetPdf).toHaveBeenCalledTimes(1);
     expect(mockedCreateSheetPdf).toHaveBeenCalledWith({
@@ -2498,12 +2656,10 @@ describe('Sheet final export', () => {
       );
     });
     expect(
-      await screen.findByText(
-        /^PDF descargado\. Imprime las dos páginas en A4 horizontal a tamaño real \(100 %\), sin ajustar a la página\./,
-      ),
+      await screen.findByText(/^¡Tu PDF está listo!$/),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+      screen.getByRole('button', { name: 'Descargar de nuevo' }),
     ).toBeEnabled();
     expect(screen.getByTestId('sheet-preview')).toHaveAttribute(
       'data-side',
@@ -2520,13 +2676,11 @@ describe('Sheet final export', () => {
     const snapshotSlots = [...harness.store.getState().slots];
     const snapshotCharacters = { ...harness.store.getState().characters };
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
 
     expect(
       await screen.findByText(
-        /^No se pudo generar el PDF\. Tus cambios siguen intactos; inténtalo de nuevo\./,
+        /^No se pudo generar el PDF\. Tus cambios siguen intactos\.$/,
       ),
     ).toBeInTheDocument();
     expect(mockedDownloadPdf).not.toHaveBeenCalled();
@@ -2534,7 +2688,7 @@ describe('Sheet final export', () => {
     expect(harness.store.getState().characters).toEqual(snapshotCharacters);
 
     const retryButton = screen.getByRole('button', {
-      name: 'Descargar lámina PDF',
+      name: 'Reintentar',
     });
     expect(retryButton).toBeEnabled();
     fireEvent.click(retryButton);
@@ -2545,23 +2699,17 @@ describe('Sheet final export', () => {
         'guessboard-lamina.pdf',
       );
     });
-    expect(
-      screen.getByText(/^PDF descargado\. Imprime las dos páginas/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^¡Tu PDF está listo!$/)).toBeInTheDocument();
     expect(mockedCreateSheetPdf).toHaveBeenCalledTimes(2);
   }, 30_000);
 
-  it('shows title bar and side-colored grids by default and toggles them from the collapsible options', async () => {
+  it('shows title bar and side-colored grids by default and toggles them from the options', async () => {
     await importNamesAndOpenSheet(readyNames);
     const sheet = screen.getByTestId('sheet-preview');
 
     expect(
-      screen.getByText('Opciones de la lámina').closest('details'),
-    ).not.toHaveAttribute('open');
-    fireEvent.click(screen.getByText('Opciones de la lámina'));
-    expect(
-      screen.getByText('Opciones de la lámina').closest('details'),
-    ).toHaveAttribute('open');
+      screen.getByRole('heading', { level: 3, name: 'Opciones' }),
+    ).toBeInTheDocument();
 
     const titleBarOption = screen.getByRole('checkbox', {
       name: 'Mostrar barra de título',
@@ -2595,11 +2743,20 @@ describe('Sheet final export', () => {
     ).toHaveAttribute('fill', 'rgb(37, 99, 235)');
     expect(borderLine()).toHaveAttribute('stroke', 'rgb(37, 99, 235)');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a rojo' }));
-    expect(sheet).toHaveAttribute('data-side', 'red');
+    const sideSelector = screen.getByRole('group', {
+      name: 'Lado de la lámina',
+    });
+    expect(within(sideSelector).getAllByRole('button')).toHaveLength(2);
     expect(
-      screen.getByRole('button', { name: 'Cambiar a azul' }),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: /Cambiar a/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rojo' }));
+    expect(sheet).toHaveAttribute('data-side', 'red');
+    expect(screen.getByRole('button', { name: 'Rojo' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(titleBar()).toHaveAttribute('data-side', 'red');
     expect(
       titleBar()!.querySelector('[data-role="title-bar-background"]'),
@@ -2615,9 +2772,7 @@ describe('Sheet final export', () => {
 
     const pdfBytes = new Uint8Array([37, 80, 68, 70]);
     mockedCreateSheetPdf.mockResolvedValue(pdfBytes);
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
     await waitFor(() => {
       expect(mockedDownloadPdf).toHaveBeenCalledWith(
         pdfBytes,
@@ -2647,9 +2802,7 @@ describe('Sheet final export', () => {
         .querySelector('[data-role="title-bar-text"]'),
     ).toHaveTextContent('Animales');
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
     await waitFor(() => {
       expect(mockedCreateSheetPdf).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2664,7 +2817,7 @@ describe('Sheet final export', () => {
       'Alejandra Maximiliana de la Fuente de la Casa de los Niños y Amigos';
     fireEvent.change(titleInput, { target: { value: longTitle } });
     expect(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+      screen.getByRole('button', { name: 'Descargar PDF' }),
     ).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'El título no cabe en la barra',
@@ -2677,13 +2830,10 @@ describe('Sheet final export', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Corregir título' }));
     expect(titleInput).toHaveFocus();
 
-    fireEvent.click(screen.getByText('Opciones de la lámina'));
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Mostrar barra de título' }),
     );
-    expect(
-      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
-    ).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeEnabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(
       screen
