@@ -91,8 +91,10 @@
 
 ## 013 GitHub Pages
 
+**Done.** Static production build is published through GitHub Actions at `https://guessboard.solmos.dev/` with the custom domain declared in `public/CNAME` and the production base path set to `/`; local full checks, live Chromium load/reload/asset/network smoke and live PDF exports passed; see [status](../status.md).
+
 - **Needs 011 and 012.** Reuse production base and CI. Prepare static build deployment only. Exclude backend and user file hosting.
-- **Accept** full checks and subpath smoke pass and authorized publication loads and exports on the live URL. Inspect reloads, assets and network requests. Confirm publication authority and repository settings before release.
+- **Accept** full checks and static build smoke pass and authorized publication loads and exports on the live URL. Inspect reloads, assets and network requests. Confirm publication authority and repository settings before release.
 
 ## 014 Local projects
 
