@@ -36,7 +36,7 @@ import {
   type PendingReplacement,
   type ViewId,
 } from '../domain/session';
-import { GUESSBOARD_TEMPLATE } from '../domain/template';
+import { GUESSBOARD_TEMPLATE, type SheetSide } from '../domain/template';
 
 export const DECODE_CONCURRENCY = 3;
 
@@ -101,11 +101,13 @@ export interface SessionState {
   slots: (string | null)[];
   activeView: ViewId;
   activeCharacterId: string | null;
+  visibleSide: SheetSide;
   importReport: ImportReportItem[];
   pendingReplacements: Record<string, PendingReplacement>;
   characterErrors: Record<string, string>;
   selectionNotice: string | null;
   setActiveView: (view: ViewId) => void;
+  setVisibleSide: (side: SheetSide) => void;
   importFiles: (files: readonly File[]) => Promise<void>;
   selectCharacter: (characterId: string) => void;
   deselectCharacter: (characterId: string) => void;
@@ -247,6 +249,7 @@ export function createSessionStore(
       slots: createMainSlots(),
       activeView: 'gallery',
       activeCharacterId: null,
+      visibleSide: 'blue',
       importReport: [],
       pendingReplacements: {},
       characterErrors: {},
@@ -254,6 +257,14 @@ export function createSessionStore(
 
       setActiveView(view) {
         set({ activeView: view });
+      },
+
+      setVisibleSide(side) {
+        if (get().visibleSide === side) {
+          return;
+        }
+
+        set({ visibleSide: side });
       },
 
       async importFiles(files) {
@@ -689,6 +700,7 @@ export function createSessionStore(
           characters: {},
           slots: createMainSlots(),
           activeCharacterId: null,
+          visibleSide: 'blue',
           importReport: [],
           pendingReplacements: {},
           characterErrors: {},

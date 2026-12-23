@@ -899,6 +899,18 @@ describe('session store close', () => {
     expect(harness.createThumbnailUrl).toHaveBeenCalledTimes(1);
   });
 
+  it('tracks the visible sheet side independently of session work', () => {
+    const harness = createHarness();
+
+    expect(harness.store.getState().visibleSide).toBe('blue');
+    harness.store.getState().setVisibleSide('red');
+    expect(harness.store.getState().visibleSide).toBe('red');
+    harness.store.getState().setVisibleSide('red');
+    expect(harness.store.getState().visibleSide).toBe('red');
+    harness.store.getState().setVisibleSide('blue');
+    expect(harness.store.getState().visibleSide).toBe('blue');
+  });
+
   it('is idempotent', async () => {
     const harness = createHarness();
     await harness.store.getState().importFiles([makeFile('uno.jpg')]);

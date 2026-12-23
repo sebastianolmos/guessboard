@@ -10,11 +10,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { downloadPdf } from './browser/downloadPdf';
 import type { DecodedImage } from './browser/imageDecoder';
+import { GUESSBOARD_CROP_TARGETS, calculateFraming } from './domain/crop';
 import {
   IMPORT_DECODE_MESSAGE,
   IMPORT_UNSUPPORTED_MESSAGE,
 } from './domain/importRules';
 import { SELECTION_LIMIT_MESSAGE } from './domain/session';
+import { GUESSBOARD_TEMPLATE } from './domain/template';
 import { createCalibrationPdf } from './pdf/calibrationPdf';
 import {
   createSessionStore,
@@ -1430,6 +1432,308 @@ describe('Editor names, navigation and readiness', () => {
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('uno');
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
+  });
+});
+
+describe('Sheet preview', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function importSelectedAndOpenSheet(names: readonly string[]) {
+    const harness = createAppHarness();
+    renderApp(harness);
+    fireEvent.change(getImportInput(), {
+      target: {
+        files: names.map((name) => makeFile(`${name}.jpg`)),
+      },
+    });
+
+    for (const name of names) {
+      await screen.findByRole('heading', { level: 4, name });
+    }
+
+    for (const name of names) {
+      fireEvent.click(
+        screen.getByRole('button', { name: `Seleccionar a ${name}` }),
+      );
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    return harness;
+  }
+
+  function getSheetPreview(): Element {
+    return screen.getByTestId('sheet-preview');
+  }
+
+  function mainPositions(container: Element): number[] {
+    return Array.from(
+      container.querySelectorAll('[data-cell-kind="main"]'),
+      (cell) => Number(cell.getAttribute('data-main-position')),
+    );
+  }
+
+  function secretPositions(container: Element): number[] {
+    return Array.from(
+      container.querySelectorAll('[data-cell-kind="secret"]'),
+      (cell) => Number(cell.getAttribute('data-main-position')),
+    );
+  }
+
+  it('renders both complete grids with applied framing and switches upright sides', async () => {
+    const harness = await importSelectedAndOpenSheet(['ana', 'bruno', 'carla']);
+    const initialState = harness.store.getState();
+    const sheet = getSheetPreview();
+
+    expect(sheet).toHaveAttribute('data-side', 'blue');
+    expect(screen.getByRole('group', { name: 'Lámina lado azul' })).toBe(sheet);
+    expect(screen.getByRole('button', { name: 'Lado azul' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Lado rojo' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
+
+    const mainCells = Array.from(
+      sheet.querySelectorAll('[data-cell-kind="main"]'),
+    );
+    const secretCells = Array.from(
+      sheet.querySelectorAll('[data-cell-kind="secret"]'),
+    );
+    expect(mainCells).toHaveLength(24);
+    expect(secretCells).toHaveLength(24);
+    expect(mainPositions(sheet)).toEqual(
+      Array.from({ length: 24 }, (_, index) => index + 1),
+    );
+    expect(secretPositions(sheet)).toEqual(
+      Array.from(GUESSBOARD_TEMPLATE.sides.blue.secretOrder),
+    );
+    expect(sheet.querySelectorAll('[data-role="cell-image"]')).toHaveLength(6);
+    expect(
+      sheet.querySelectorAll('[data-role="empty-placeholder"]'),
+    ).toHaveLength(42);
+
+    const firstCharacterId = initialState.slots[0]!;
+    const secondCharacterId = initialState.slots[1]!;
+    const firstCharacter = initialState.characters[firstCharacterId]!;
+    const firstImage = initialState.images[firstCharacter.imageId]!;
+
+    expect(mainCells[0]).toHaveAttribute('data-character-id', firstCharacterId);
+    expect(mainCells[1]).toHaveAttribute(
+      'data-character-id',
+      secondCharacterId,
+    );
+    expect(mainCells[0]).toHaveAttribute('data-cell-status', 'ready');
+    expect(
+      mainCells[0]?.querySelector('[data-role="label-text"]'),
+    ).toHaveTextContent('ana');
+
+    const blueSecretForFirst = secretCells.find(
+      (cell) => cell.getAttribute('data-main-position') === '1',
+    )!;
+    expect(blueSecretForFirst).toHaveAttribute(
+      'data-character-id',
+      firstCharacterId,
+    );
+    expect(
+      blueSecretForFirst.querySelector('[data-role="label-text"]'),
+    ).toHaveTextContent('ana');
+
+    const initialFraming = calculateFraming(
+      { width: firstImage.width, height: firstImage.height },
+      GUESSBOARD_CROP_TARGETS,
+      {
+        focalPoint: firstCharacter.focalPoint,
+        zoom: firstCharacter.zoom,
+      },
+    );
+    expect(
+      mainCells[0]!.querySelector('[data-role="cell-image"]'),
+    ).toHaveAttribute(
+      'viewBox',
+      `${initialFraming.main.x} ${initialFraming.main.y} ${initialFraming.main.width} ${initialFraming.main.height}`,
+    );
+    expect(
+      blueSecretForFirst.querySelector('[data-role="cell-image"]'),
+    ).toHaveAttribute(
+      'viewBox',
+      `${initialFraming.secret.x} ${initialFraming.secret.y} ${initialFraming.secret.width} ${initialFraming.secret.height}`,
+    );
+    expect(
+      mainCells[0]!.querySelector('[data-role="cell-image"] image'),
+    ).toHaveAttribute('href', 'blob:thumbnail-1');
+
+    act(() => {
+      harness.store
+        .getState()
+        .setCharacterFraming(firstCharacterId, { x: 0.5, y: 0.5 }, 2);
+    });
+
+    const zoomedFraming = calculateFraming(
+      { width: firstImage.width, height: firstImage.height },
+      GUESSBOARD_CROP_TARGETS,
+      { focalPoint: { x: 0.5, y: 0.5 }, zoom: 2 },
+    );
+    expect(
+      mainCells[0]!.querySelector('[data-role="cell-image"]'),
+    ).toHaveAttribute(
+      'viewBox',
+      `${zoomedFraming.main.x} ${zoomedFraming.main.y} ${zoomedFraming.main.width} ${zoomedFraming.main.height}`,
+    );
+    expect(
+      blueSecretForFirst.querySelector('[data-role="cell-image"]'),
+    ).toHaveAttribute(
+      'viewBox',
+      `${zoomedFraming.secret.x} ${zoomedFraming.secret.y} ${zoomedFraming.secret.width} ${zoomedFraming.secret.height}`,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+
+    const redSheet = getSheetPreview();
+    expect(redSheet).toHaveAttribute('data-side', 'red');
+    expect(screen.getByRole('group', { name: 'Lámina lado rojo' })).toBe(
+      redSheet,
+    );
+    expect(screen.getByRole('button', { name: 'Lado azul' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByRole('button', { name: 'Lado rojo' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+    expect(mainPositions(redSheet)).toEqual(
+      Array.from({ length: 24 }, (_, index) => index + 1),
+    );
+    expect(secretPositions(redSheet)).toEqual(
+      Array.from(GUESSBOARD_TEMPLATE.sides.red.secretOrder),
+    );
+
+    const redSecretForFirst = Array.from(
+      redSheet.querySelectorAll('[data-cell-kind="secret"]'),
+    ).find((cell) => cell.getAttribute('data-main-position') === '1')!;
+    expect(redSecretForFirst).toHaveAttribute(
+      'data-character-id',
+      firstCharacterId,
+    );
+    expect(
+      redSecretForFirst.querySelector('[data-role="cell-image"]'),
+    ).toHaveAttribute(
+      'viewBox',
+      `${zoomedFraming.secret.x} ${zoomedFraming.secret.y} ${zoomedFraming.secret.width} ${zoomedFraming.secret.height}`,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
+    await screen.findByRole('heading', { level: 2, name: 'Galería' });
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    expect(getSheetPreview()).toHaveAttribute('data-side', 'red');
+  });
+
+  it('keeps incomplete work visible and updates both sides after name edits', async () => {
+    const harness = await importSelectedAndOpenSheet(['foto']);
+    const characterId = harness.store.getState().slots[0]!;
+
+    expect(
+      screen.getByText('1 de 24 personajes seleccionados'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Faltan 23 personajes por seleccionar/),
+    ).toBeInTheDocument();
+
+    function characterCells() {
+      return Array.from(
+        getSheetPreview().querySelectorAll(
+          `[data-character-id="${characterId}"]`,
+        ),
+      );
+    }
+
+    expect(characterCells()).toHaveLength(2);
+    for (const cell of characterCells()) {
+      expect(cell).toHaveAttribute('data-cell-status', 'ready');
+      expect(cell.querySelector('[data-role="label-text"]')).toHaveTextContent(
+        'foto',
+      );
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    fireEvent.change(screen.getByLabelText('Nombre completo'), {
+      target: { value: '  José Peña  ' },
+    });
+    fireEvent.change(screen.getByLabelText('Zoom'), {
+      target: { value: '2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+
+    for (const cell of characterCells()) {
+      expect(cell).toHaveAttribute('data-cell-status', 'ready');
+      expect(cell.querySelector('[data-role="label-text"]')).toHaveTextContent(
+        'José Peña',
+      );
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    for (const cell of characterCells()) {
+      expect(cell).toHaveAttribute('data-cell-status', 'ready');
+      expect(cell.querySelector('[data-role="label-text"]')).toHaveTextContent(
+        'José Peña',
+      );
+    }
+    expect(screen.getByTestId('sheet-preview')).toHaveAttribute(
+      'data-side',
+      'red',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    const longName = 'Alejandra Maximiliana de la Fuente';
+    fireEvent.change(screen.getByLabelText('Nombre completo'), {
+      target: { value: longName },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+
+    const checkBlockedCells = () => {
+      const cells = characterCells();
+      expect(cells).toHaveLength(2);
+
+      for (const cell of cells) {
+        expect(cell).toHaveAttribute('data-cell-status', 'blocked');
+        expect(
+          cell.querySelector('[data-role="label-text"]'),
+        ).not.toBeInTheDocument();
+        expect(
+          cell.querySelector('[data-role="label-blocker"]'),
+        ).toHaveAttribute('data-blocker-kind', 'overflow');
+        expect(
+          cell.querySelector('[data-role="blocker-text"]'),
+        ).toHaveTextContent('No cabe');
+      }
+    };
+
+    checkBlockedCells();
+    expect(
+      screen.getByText(
+        /^Hay 1 personaje con etiquetas que no se pueden imprimir/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen
+        .getByTestId('sheet-preview')
+        .querySelectorAll('[data-role="empty-placeholder"]'),
+    ).toHaveLength(46);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lado azul' }));
+    checkBlockedCells();
   });
 });
 

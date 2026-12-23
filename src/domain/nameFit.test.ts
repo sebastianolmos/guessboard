@@ -7,6 +7,8 @@ import {
   evaluateNameFit,
   findMissingGlyphs,
   formatMeasurement,
+  layoutCenteredText,
+  layoutLabelText,
   measureLabelTextWidthUnits,
   normalizeNameForLabel,
 } from './nameFit';
@@ -36,6 +38,42 @@ describe('label targets and text measurement', () => {
     expect(findMissingGlyphs('ÁÉÍÓÚÑÜáéíóúñü¿¡')).toEqual([]);
     expect(findMissingGlyphs('Ana 😀')).toEqual(['😀']);
     expect(formatMeasurement(7.5)).toBe('7,5');
+  });
+
+  it('centers label text horizontally and its metric box vertically on a shared baseline', () => {
+    const fit = evaluateNameFit('Ana');
+    const labelRect = {
+      x: 20,
+      y: 101.2,
+      width: 21.5,
+      height: 4.7,
+    };
+    const layout = layoutLabelText(fit.main, labelRect);
+
+    expect(layout).not.toBeNull();
+    expect(layout!.centerX).toBeCloseTo(labelRect.x + labelRect.width / 2, 12);
+    expect(layout!.fontSizePt).toBeCloseTo(LABEL_BASE_FONT_SIZE_PT, 9);
+    expect(layout!.fontSizeMm).toBeCloseTo(
+      (LABEL_BASE_FONT_SIZE_PT * 25.4) / 72,
+      12,
+    );
+
+    const top = layout!.baselineY - layout!.ascentMm;
+    const bottom = layout!.baselineY - layout!.descentMm;
+
+    expect((top + bottom) / 2).toBeCloseTo(
+      labelRect.y + labelRect.height / 2,
+      12,
+    );
+    expect(layout!.lineHeightMm).toBeCloseTo(
+      layout!.ascentMm - layout!.descentMm,
+      12,
+    );
+    expect(layoutLabelText(evaluateNameFit('   ').main, labelRect)).toBeNull();
+
+    const blockerLayout = layoutCenteredText(labelRect, 6);
+    expect(blockerLayout.centerX).toBe(layout!.centerX);
+    expect(blockerLayout.fontSizeMm).toBeLessThan(layout!.fontSizeMm);
   });
 
   it('normalizes outer whitespace and line breaks while preserving the raw name', () => {

@@ -58,6 +58,8 @@
 
 ## 008 Complete sheet preview
 
+**Done.** Complete blue/red sheet previews with applied framing, shared centered-baseline labels, empty placeholders, compact blockers and side switching are implemented and verified; manual tablet visual inspection remains pending; see [status](../status.md).
+
 - **Needs 007.** Render the shared scene using applied framing, labels and empty placeholders. Add side switch. Defer swaps and downloads of final sheets.
 - **Accept** both upright sides update on edits with incomplete work allowed. Test counts, identity, permutations and scaled bounds at two sizes. Inspect visual alignment and clipping on tablet.
 

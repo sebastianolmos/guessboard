@@ -4,6 +4,7 @@ import {
   FontNames,
   type EncodingType,
 } from '@pdf-lib/standard-fonts';
+import type { Rect } from './primitives';
 import { GUESSBOARD_TEMPLATE, type BoardTemplate } from './template';
 
 export type LabelShape = 'main' | 'secret';
@@ -63,10 +64,22 @@ const labelFont = Font.load(FontNames.Helvetica);
 const winAnsi: EncodingType = Encodings.WinAnsi;
 const FALLBACK_ASCENDER = 718;
 const FALLBACK_DESCENDER = -207;
-const LINE_HEIGHT_EM =
-  ((labelFont.Ascender ?? FALLBACK_ASCENDER) -
-    (labelFont.Descender ?? FALLBACK_DESCENDER)) /
-  1000;
+export const PROVISIONAL_FONT_ASCENDER =
+  labelFont.Ascender ?? FALLBACK_ASCENDER;
+export const PROVISIONAL_FONT_DESCENDER =
+  labelFont.Descender ?? FALLBACK_DESCENDER;
+export const LABEL_LINE_HEIGHT_EM =
+  (PROVISIONAL_FONT_ASCENDER - PROVISIONAL_FONT_DESCENDER) / 1000;
+
+export interface CenteredTextLayout {
+  centerX: number;
+  baselineY: number;
+  fontSizePt: number;
+  fontSizeMm: number;
+  ascentMm: number;
+  descentMm: number;
+  lineHeightMm: number;
+}
 
 const SHAPE_DESCRIPTIONS: Record<LabelShape, string> = {
   main: 'principal',
@@ -87,6 +100,41 @@ export function deriveLabelTargets(template: BoardTemplate): LabelTargets {
 }
 
 export const GUESSBOARD_LABEL_TARGETS = deriveLabelTargets(GUESSBOARD_TEMPLATE);
+
+/**
+ * Shared screen/PDF typography model: horizontal centering plus the alphabetic
+ * baseline that vertically centers the ascender-to-descender box in a rect.
+ * All values use sheet millimeters.
+ */
+export function layoutCenteredText(
+  rect: Rect,
+  fontSizePt: number,
+): CenteredTextLayout {
+  const fontSizeMm = fontSizePt * MM_PER_POINT;
+  const ascentMm = (PROVISIONAL_FONT_ASCENDER / 1000) * fontSizeMm;
+  const descentMm = (PROVISIONAL_FONT_DESCENDER / 1000) * fontSizeMm;
+
+  return {
+    centerX: rect.x + rect.width / 2,
+    baselineY: rect.y + rect.height / 2 + (ascentMm + descentMm) / 2,
+    fontSizePt,
+    fontSizeMm,
+    ascentMm,
+    descentMm,
+    lineHeightMm: LABEL_LINE_HEIGHT_EM * fontSizeMm,
+  };
+}
+
+export function layoutLabelText(
+  fit: LabelFit,
+  labelRect: Rect,
+): CenteredTextLayout | null {
+  if (!fit.fits || fit.fontSizePt === null) {
+    return null;
+  }
+
+  return layoutCenteredText(labelRect, fit.fontSizePt);
+}
 
 export function formatMeasurement(value: number, digits = 1): string {
   return value.toFixed(digits).replace('.', ',');
@@ -207,7 +255,7 @@ function evaluateLabelFit(
   }
 
   const widthUnits = measureLabelTextWidthUnits(text);
-  const heightFitPt = (usableHeightMm * POINTS_PER_MM) / LINE_HEIGHT_EM;
+  const heightFitPt = (usableHeightMm * POINTS_PER_MM) / LABEL_LINE_HEIGHT_EM;
   const widthFitPt =
     widthUnits > 0
       ? (usableWidthMm * POINTS_PER_MM) / (widthUnits / 1000)
@@ -222,7 +270,7 @@ function evaluateLabelFit(
       fontSizePt: fittedPt,
       shrunk: fittedPt < LABEL_BASE_FONT_SIZE_PT - 1e-6,
       widthMm: (widthUnits / 1000) * fittedPt * MM_PER_POINT,
-      heightMm: LINE_HEIGHT_EM * fittedPt * MM_PER_POINT,
+      heightMm: LABEL_LINE_HEIGHT_EM * fittedPt * MM_PER_POINT,
       usableWidthMm,
       usableHeightMm,
       blocker: null,
@@ -230,7 +278,7 @@ function evaluateLabelFit(
   }
 
   const widthMm = (widthUnits / 1000) * LABEL_MIN_FONT_SIZE_PT * MM_PER_POINT;
-  const heightMm = LINE_HEIGHT_EM * LABEL_MIN_FONT_SIZE_PT * MM_PER_POINT;
+  const heightMm = LABEL_LINE_HEIGHT_EM * LABEL_MIN_FONT_SIZE_PT * MM_PER_POINT;
 
   return {
     shape,
