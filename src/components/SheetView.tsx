@@ -1,5 +1,6 @@
 import { useState, type RefObject } from 'react';
 import styles from '../App.module.css';
+import { downloadPdf } from '../browser/downloadPdf';
 import { PROVISIONAL_FONT_NOTE } from '../domain/nameFit';
 import { deriveReadiness } from '../domain/readiness';
 import {
@@ -8,6 +9,7 @@ import {
   getSelectedCount,
 } from '../domain/session';
 import type { SheetSide } from '../domain/template';
+import { SHEET_PDF_FILENAME, createSheetPdf } from '../pdf/sheetPdf';
 import { useSessionStore } from '../session/sessionContext';
 import { CalibrationSection } from './CalibrationSection';
 import { SheetPreview } from './SheetPreview';
@@ -37,8 +39,13 @@ export function SheetView({ headingRef }: SheetViewProps) {
   const [arrangementNotice, setArrangementNotice] = useState(
     'Ninguna posición seleccionada.',
   );
+  const [includeCutMarks, setIncludeCutMarks] = useState(false);
+  const [exportStatus, setExportStatus] = useState<
+    'idle' | 'working' | 'done' | 'error'
+  >('idle');
   const selectedCount = getSelectedCount(slots);
   const readiness = deriveReadiness(slots, characters, images);
+  const blockedEntries = readiness.characters.filter((entry) => !entry.ready);
   const emptyCount = MAIN_SLOT_COUNT - selectedCount;
   const nameBlockerCount = readiness.selectedCount - readiness.nameReadyCount;
   const statusMessages: string[] = [];
@@ -93,6 +100,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
     const fromDescription = describePosition(fromIndex);
     const toDescription = describePosition(toIndex);
     swapSlots(fromIndex, toIndex);
+    setExportStatus('idle');
     setSwapSourceIndex(null);
     setArrangementNotice(
       `Intercambiadas la ${fromDescription} y la ${toDescription}.`,
@@ -134,6 +142,32 @@ export function SheetView({ headingRef }: SheetViewProps) {
     );
   }
 
+  function openEditorForCharacter(characterId: string) {
+    setActiveCharacter(characterId);
+    setActiveView('editor');
+  }
+
+  async function handleSheetDownload() {
+    if (!readiness.ready || exportStatus === 'working') {
+      return;
+    }
+
+    setExportStatus('working');
+
+    try {
+      const pdfBytes = await createSheetPdf({
+        slots,
+        characters,
+        images,
+        includeCutMarks,
+      });
+      downloadPdf(pdfBytes, SHEET_PDF_FILENAME);
+      setExportStatus('done');
+    } catch {
+      setExportStatus('error');
+    }
+  }
+
   if (emptyCount > 0) {
     statusMessages.push(
       emptyCount === 1
@@ -171,8 +205,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
           Revisa la lámina completa con el encuadre aplicado, los nombres y las
           casillas vacías. Puedes cambiar entre el lado azul y el rojo y
           reordenar las posiciones principales; los cambios de nombres, encuadre
-          y orden se reflejan en ambos lados. La descarga de la lámina final
-          llegará en el próximo incremento.
+          y orden se reflejan en ambos lados y en la descarga final.
         </p>
       </div>
 
@@ -302,6 +335,116 @@ export function SheetView({ headingRef }: SheetViewProps) {
           </button>
         </div>
       </div>
+
+      <section
+        className={styles.sheetExportCard}
+        aria-labelledby="sheet-export-heading"
+      >
+        <div>
+          <h3 id="sheet-export-heading" className={styles.sectionTitle}>
+            Exportar lámina final
+          </h3>
+          <p className={styles.sectionText}>
+            Genera un PDF de dos páginas A4 horizontales con el lado azul
+            primero y el lado rojo después, usando el encuadre, los nombres y el
+            orden actuales. Imprime las dos páginas al 100 % (tamaño real), sin
+            ajustar a la página.
+          </p>
+        </div>
+
+        {!readiness.ready ? (
+          <div className={styles.sheetExportBlockers}>
+            <p className={styles.sectionText}>
+              Para descargar la lámina final completa, primero resuelve lo
+              siguiente:
+            </p>
+            <ul className={styles.readinessList}>
+              {emptyCount > 0 ? (
+                <li>
+                  <span>
+                    {emptyCount === 1
+                      ? 'Aún falta 1 personaje por seleccionar.'
+                      : `Aún faltan ${emptyCount} personajes por seleccionar.`}
+                  </span>{' '}
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => setActiveView('gallery')}
+                  >
+                    Elegir personajes en la Galería
+                  </button>
+                </li>
+              ) : null}
+              {blockedEntries.map((entry) => {
+                const blockedCharacter = characters[entry.characterId];
+                const displayName = blockedCharacter
+                  ? getCharacterDisplayName(blockedCharacter.name)
+                  : 'Sin nombre';
+
+                return (
+                  <li key={entry.characterId}>
+                    <span>
+                      Posición {entry.position ?? '?'} ({displayName}):{' '}
+                      {entry.blockers.join(' ')}
+                    </span>{' '}
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      aria-label={`Corregir a ${displayName} en el Editor`}
+                      onClick={() => openEditorForCharacter(entry.characterId)}
+                    >
+                      Corregir en el Editor
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className={styles.sheetExportOptions}>
+          <label className={styles.checkboxLabel} htmlFor="sheet-cut-marks">
+            <input
+              id="sheet-cut-marks"
+              type="checkbox"
+              checked={includeCutMarks}
+              onChange={(event) => {
+                setIncludeCutMarks(event.target.checked);
+                setExportStatus('idle');
+              }}
+              disabled={exportStatus === 'working'}
+            />
+            Incluir marcas de corte
+          </label>
+          <button
+            type="button"
+            className={styles.primaryButton}
+            onClick={() => void handleSheetDownload()}
+            disabled={!readiness.ready || exportStatus === 'working'}
+            aria-describedby="sheet-export-status"
+          >
+            {exportStatus === 'working'
+              ? 'Generando lámina…'
+              : 'Descargar lámina PDF'}
+          </button>
+        </div>
+        <p
+          id="sheet-export-status"
+          className={styles.status}
+          role="status"
+          aria-live="polite"
+        >
+          {exportStatus === 'working'
+            ? 'Generando la lámina PDF con las dos páginas…'
+            : exportStatus === 'done'
+              ? 'PDF descargado. Imprime las dos páginas en A4 horizontal a tamaño real (100 %), sin ajustar a la página.'
+              : exportStatus === 'error'
+                ? 'No se pudo generar el PDF. Tus cambios siguen intactos; inténtalo de nuevo.'
+                : readiness.ready
+                  ? 'Todo listo para descargar la lámina final. La página 1 es el lado azul y la página 2 el lado rojo.'
+                  : 'La descarga se habilita cuando los 24 personajes están completos.'}
+        </p>
+      </section>
 
       <CalibrationSection />
     </section>

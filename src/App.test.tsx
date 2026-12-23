@@ -18,6 +18,7 @@ import {
 import { SELECTION_LIMIT_MESSAGE } from './domain/session';
 import { GUESSBOARD_TEMPLATE } from './domain/template';
 import { createCalibrationPdf } from './pdf/calibrationPdf';
+import { createSheetPdf } from './pdf/sheetPdf';
 import {
   createSessionStore,
   type SessionDependencies,
@@ -27,11 +28,17 @@ vi.mock('./pdf/calibrationPdf', () => ({
   createCalibrationPdf: vi.fn(),
 }));
 
+vi.mock('./pdf/sheetPdf', () => ({
+  createSheetPdf: vi.fn(),
+  SHEET_PDF_FILENAME: 'guessboard-lamina.pdf',
+}));
+
 vi.mock('./browser/downloadPdf', () => ({
   downloadPdf: vi.fn(),
 }));
 
 const mockedCreateCalibrationPdf = vi.mocked(createCalibrationPdf);
+const mockedCreateSheetPdf = vi.mocked(createSheetPdf);
 const mockedDownloadPdf = vi.mocked(downloadPdf);
 
 interface Deferred<T> {
@@ -2113,6 +2120,205 @@ describe('Sheet rearrangement', () => {
       screen.getByRole('button', { name: 'Posición 2: José Peña' }),
     ).toBeInTheDocument();
   });
+});
+
+describe('Sheet final export', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const readyNames = Array.from(
+    { length: 24 },
+    (_, index) => `P${String(index + 1).padStart(2, '0')}`,
+  );
+
+  async function importNamesAndOpenSheet(
+    names: readonly string[],
+    selectAll = false,
+  ) {
+    const harness = createAppHarness();
+    renderApp(harness);
+    fireEvent.change(getImportInput(), {
+      target: {
+        files: names.map((name) => makeFile(`${name}.jpg`)),
+      },
+    });
+    await screen.findByText(
+      `Importación terminada: ${names.length} ${
+        names.length === 1 ? 'añadida' : 'añadidas'
+      }.`,
+    );
+
+    if (selectAll) {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Seleccionar todos' }),
+      );
+    } else {
+      for (const name of names) {
+        fireEvent.click(
+          screen.getByRole('button', { name: `Seleccionar a ${name}` }),
+        );
+      }
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    return harness;
+  }
+
+  it('disables final export for incomplete work and links blockers to their fixes', async () => {
+    await importNamesAndOpenSheet(['foto']);
+
+    expect(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText('Aún faltan 23 personajes por seleccionar.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /^La descarga se habilita cuando los 24 personajes están completos\./,
+      ),
+    ).toBeInTheDocument();
+    expect(mockedCreateSheetPdf).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Elegir personajes en la Galería',
+      }),
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Galería' });
+  }, 30_000);
+
+  it('links blocked names to the character editor and enables export after fixing them', async () => {
+    const harness = await importNamesAndOpenSheet(readyNames, true);
+    const blockedCharacterId = harness.store.getState().slots[0]!;
+    const longName = 'Alejandra Maximiliana de la Fuente';
+
+    act(() => {
+      harness.store.getState().setCharacterName(blockedCharacterId, longName);
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    ).toBeDisabled();
+    expect(screen.getByText(/^Posición 1 \(/)).toBeInTheDocument();
+    const fixButton = screen.getByRole('button', {
+      name: `Corregir a ${longName} en el Editor`,
+    });
+    fireEvent.click(fixButton);
+    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    expect(harness.store.getState().activeCharacterId).toBe(blockedCharacterId);
+
+    fireEvent.change(screen.getByLabelText('Nombre completo'), {
+      target: { value: 'Ana' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    expect(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    ).toBeEnabled();
+  }, 30_000);
+
+  it('downloads the complete sheet with optional cut marks and keeps the visible side', async () => {
+    const deferred = createDeferred<Uint8Array>();
+    mockedCreateSheetPdf.mockReturnValue(deferred.promise);
+    const harness = await importNamesAndOpenSheet(readyNames, true);
+    const pdfBytes = new Uint8Array([37, 80, 68, 70]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lado rojo' }));
+    const cutMarks = screen.getByRole('checkbox', {
+      name: 'Incluir marcas de corte',
+    });
+    expect(cutMarks).not.toBeChecked();
+    fireEvent.click(cutMarks);
+    expect(cutMarks).toBeChecked();
+    expect(
+      screen.getByText(
+        /Imprime las dos páginas al 100 % \(tamaño real\), sin ajustar a la página\./,
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Generando lámina…' }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/^Generando la lámina PDF con las dos páginas/),
+    ).toBeInTheDocument();
+    expect(mockedCreateSheetPdf).toHaveBeenCalledTimes(1);
+    expect(mockedCreateSheetPdf).toHaveBeenCalledWith({
+      slots: harness.store.getState().slots,
+      characters: harness.store.getState().characters,
+      images: harness.store.getState().images,
+      includeCutMarks: true,
+    });
+    expect(mockedDownloadPdf).not.toHaveBeenCalled();
+
+    deferred.resolve(pdfBytes);
+
+    await waitFor(() => {
+      expect(mockedDownloadPdf).toHaveBeenCalledWith(
+        pdfBytes,
+        'guessboard-lamina.pdf',
+      );
+    });
+    expect(
+      await screen.findByText(
+        /^PDF descargado\. Imprime las dos páginas en A4 horizontal a tamaño real \(100 %\), sin ajustar a la página\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    ).toBeEnabled();
+    expect(screen.getByTestId('sheet-preview')).toHaveAttribute(
+      'data-side',
+      'red',
+    );
+  }, 30_000);
+
+  it('recovers from a failed export without losing edits and allows retrying', async () => {
+    const pdfBytes = new Uint8Array([37, 80, 68, 70]);
+    mockedCreateSheetPdf
+      .mockRejectedValueOnce(new Error('render failed'))
+      .mockResolvedValueOnce(pdfBytes);
+    const harness = await importNamesAndOpenSheet(readyNames, true);
+    const snapshotSlots = [...harness.store.getState().slots];
+    const snapshotCharacters = { ...harness.store.getState().characters };
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    );
+
+    expect(
+      await screen.findByText(
+        /^No se pudo generar el PDF\. Tus cambios siguen intactos; inténtalo de nuevo\./,
+      ),
+    ).toBeInTheDocument();
+    expect(mockedDownloadPdf).not.toHaveBeenCalled();
+    expect(harness.store.getState().slots).toEqual(snapshotSlots);
+    expect(harness.store.getState().characters).toEqual(snapshotCharacters);
+
+    const retryButton = screen.getByRole('button', {
+      name: 'Descargar lámina PDF',
+    });
+    expect(retryButton).toBeEnabled();
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(mockedDownloadPdf).toHaveBeenCalledWith(
+        pdfBytes,
+        'guessboard-lamina.pdf',
+      );
+    });
+    expect(
+      screen.getByText(/^PDF descargado\. Imprime las dos páginas/),
+    ).toBeInTheDocument();
+    expect(mockedCreateSheetPdf).toHaveBeenCalledTimes(2);
+  }, 30_000);
 });
 
 describe('Gallery keyboard focus', () => {
