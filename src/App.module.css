@@ -275,7 +275,7 @@
 .workspace {
   width: min(100%, 1176px);
   margin: 0 auto;
-  padding: 32px 24px 48px;
+  padding: 32px 24px 32px;
   display: grid;
   gap: 24px;
   align-content: start;
@@ -918,6 +918,878 @@
 
 .cardActions > * {
   flex: 1 1 7rem;
+}
+
+.galleryView {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.galleryLayout {
+  display: grid;
+  grid-template-columns: 295px minmax(0, 1fr);
+  align-items: start;
+  gap: 26px;
+  min-width: 0;
+  border-radius: var(--radius-panel);
+  transition: outline-color var(--motion-panel);
+  outline: 3px dashed transparent;
+  outline-offset: 6px;
+}
+
+.galleryLayoutDragging {
+  outline-color: var(--color-violet);
+}
+
+.galleryPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 610px;
+  padding: 24px 24px 16px;
+  background: var(--color-white);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 4px 0 var(--color-shadow-tint);
+}
+
+.galleryPanelTop {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.galleryEmblem {
+  display: grid;
+  place-items: center;
+  height: 82px;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-tile);
+  background:
+    radial-gradient(circle, rgb(197 164 255 / 28%) 1px, transparent 1px) 0 0 /
+      10px 10px,
+    #fbf8ff;
+}
+
+.galleryEmblem svg {
+  display: block;
+  width: 72px;
+  height: 60px;
+}
+
+.galleryPanelActive .galleryEmblem {
+  height: 72px;
+}
+
+.galleryPanelActive .galleryEmblem svg {
+  width: 64px;
+  height: 52px;
+}
+
+.galleryPanelHeader {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.galleryTitle {
+  margin: 0;
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+}
+
+.galleryTitle:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.galleryProgressRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.galleryProgressRow .progressTrack {
+  flex: 0 1 132px;
+}
+
+.galleryCount {
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.galleryIntro {
+  margin: 2px 0 0;
+  color: var(--color-navy);
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+
+.galleryNextHint {
+  margin: 0;
+  color: var(--color-violet);
+  font-weight: 700;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.galleryIssue {
+  margin: 0;
+  color: var(--color-error);
+  font-weight: 700;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.galleryImport {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.galleryImportTitle {
+  margin: 0 0 2px;
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+}
+
+.galleryImportActions {
+  display: grid;
+  gap: 8px;
+}
+
+.galleryImportActions > * {
+  width: 100%;
+}
+
+.galleryImportActions label {
+  cursor: pointer;
+}
+
+.galleryHint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  line-height: 1.1rem;
+}
+
+.galleryAlert {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #f3bcc6;
+  border-radius: var(--radius-field);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-weight: 700;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.galleryImportStatus {
+  display: grid;
+  gap: 8px;
+}
+
+.galleryImportStatus .status {
+  min-height: 0;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  line-height: 1.1rem;
+}
+
+.importErrors {
+  padding: 10px 12px;
+  border: 1px solid #f3bcc6;
+  border-radius: var(--radius-field);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: 0.85rem;
+  line-height: 1.25rem;
+}
+
+.importErrorsSummary {
+  min-height: 24px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.importErrors .errorList {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.extrasSection {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.extrasTitle {
+  margin: 0;
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.375rem;
+}
+
+.extrasList {
+  display: grid;
+  gap: 8px;
+  max-height: 156px;
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.extraRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 44px 6px 6px;
+  background: var(--page);
+  border: 1px solid var(--color-divider);
+  border-radius: 12px;
+}
+
+.extraThumbButton {
+  appearance: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-white);
+  border: 1px solid var(--color-divider);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.extraThumbnail {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.extraInfo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
+  min-width: 0;
+}
+
+.extraInfo > .extraActionButton {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+
+.extraInfo > .inlineStatus,
+.extraInfo > .cardError {
+  grid-column: 1 / -1;
+}
+
+.extraRow .cardMenuWrap {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.extraRow .nameEditTrigger {
+  justify-content: flex-start;
+  margin: 0;
+  max-width: 100%;
+  padding: 0;
+  font-size: 0.95rem;
+  line-height: 1.25rem;
+}
+
+.extraRow .cardDetailsSummary,
+.extraRow .cardMeta,
+.extraRow .inlineNameError {
+  text-align: left;
+}
+
+.extraActionButton,
+.textButton {
+  appearance: none;
+  justify-self: start;
+  min-height: 26px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-violet);
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.extraActionButton:hover,
+.textButton:hover {
+  background: var(--color-white);
+}
+
+.galleryBulkActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.galleryBulkActions .textButton {
+  padding-left: 0;
+}
+
+.galleryFooter {
+  display: grid;
+  margin-top: auto;
+}
+
+.galleryFooter > * {
+  width: 100%;
+}
+
+.galleryGridWrap {
+  min-width: 0;
+}
+
+.slotGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slotCell {
+  min-width: 0;
+}
+
+.emptySlot,
+.nextSlot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 142px;
+  border-radius: var(--radius-tile);
+}
+
+.emptySlot {
+  color: var(--color-muted);
+  background: rgb(255 255 255 / 55%);
+  border: 2px dashed var(--color-divider);
+}
+
+.nextSlot {
+  appearance: none;
+  color: var(--color-blue-icon);
+  font: inherit;
+  background: #fbfdff;
+  border: 2px dashed var(--color-sky);
+  cursor: pointer;
+}
+
+.nextSlot:hover {
+  background: var(--color-sky-tint);
+  border-color: var(--color-violet);
+}
+
+.nextSlotPlus {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--color-blue-icon);
+  background: var(--color-sky-tint);
+  border-radius: 12px;
+}
+
+.nextSlot:hover .nextSlotPlus {
+  color: var(--color-violet);
+  background: var(--color-white);
+}
+
+.slotNumber {
+  color: var(--color-muted);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.25rem;
+}
+
+.nextSlot .slotNumber {
+  color: var(--color-blue-icon);
+}
+
+.characterCard {
+  position: relative;
+  min-width: 0;
+  background: var(--color-white);
+  border: 2px solid var(--color-sky);
+  border-radius: var(--radius-tile);
+  box-shadow: 0 3px 0 var(--color-shadow-tint);
+  transition:
+    border-color var(--motion-panel),
+    box-shadow var(--motion-panel);
+}
+
+.slotCell .characterCard {
+  border-width: 1px;
+  box-shadow:
+    inset 0 0 0 1px var(--color-sky),
+    0 3px 0 var(--color-shadow-tint);
+}
+
+.slotCell .characterCardRecent {
+  border-color: var(--color-violet);
+  box-shadow:
+    inset 0 0 0 1px var(--color-violet),
+    0 0 0 2px rgb(136 70 206 / 18%),
+    0 3px 0 var(--color-shadow-tint);
+}
+
+.characterCardRecent {
+  border-color: var(--color-violet);
+  box-shadow:
+    0 0 0 2px rgb(136 70 206 / 18%),
+    0 3px 0 var(--color-shadow-tint);
+}
+
+.cardThumbWrap {
+  position: relative;
+  height: 100px;
+  border-bottom: 3px solid var(--color-sky);
+  border-radius: 14px 14px 0 0;
+}
+
+.characterCardRecent .cardThumbWrap {
+  border-bottom-color: var(--color-violet);
+}
+
+.cardPortraitButton {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-white);
+  border: 0;
+  border-radius: 13px 13px 0 0;
+  cursor: pointer;
+}
+
+.cardPortraitButton:focus-visible {
+  outline-offset: -4px;
+}
+
+.cardThumbnail {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cardMenuWrap {
+  position: relative;
+  z-index: 2;
+}
+
+.cardThumbWrap .cardMenuWrap {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.cardMenuTrigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--color-navy);
+  background: var(--color-white);
+  border: 1px solid var(--color-divider);
+  border-radius: 12px;
+  box-shadow: 0 1px 0 var(--color-shadow-tint);
+  cursor: pointer;
+}
+
+.cardMenuTrigger:hover {
+  background: var(--page);
+  border-color: var(--color-violet);
+}
+
+.cardMenu {
+  position: fixed;
+  right: auto;
+  z-index: 80;
+  min-width: 232px;
+}
+
+.menuItemDanger {
+  color: var(--color-error);
+}
+
+.menuItemDanger:hover:not(:disabled) {
+  background: var(--color-error-bg);
+}
+
+.recentBadge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--color-white);
+  background: var(--color-violet);
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--color-white);
+  animation: recentFade var(--motion-confirm) ease-out both;
+}
+
+.extraRow .recentBadge {
+  top: auto;
+  bottom: 4px;
+  left: 4px;
+}
+
+@keyframes recentFade {
+  0% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.cardBody {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  padding: 2px 4px;
+}
+
+.nameFieldInline {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cardNameHeading {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+}
+
+.nameEditTrigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 24px;
+  margin: 0 auto;
+  padding: 1px 4px;
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.125rem;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: text;
+}
+
+.nameEditTrigger:hover {
+  color: var(--color-violet);
+  background: var(--page);
+}
+
+.nameEditTrigger svg {
+  flex: 0 0 auto;
+  color: var(--color-muted);
+}
+
+.cardNameText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inlineNameEditor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.inlineNameInput {
+  width: 100%;
+  min-height: 30px;
+  padding: 2px 28px 2px 8px;
+  color: var(--color-navy);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.25rem;
+  background: var(--color-white);
+  border: 2px solid var(--color-violet);
+  border-radius: 8px;
+}
+
+.inlineNameInput[aria-invalid='true'] {
+  background: var(--color-error-bg);
+  border-color: var(--color-error);
+}
+
+.inlineNameSave {
+  appearance: none;
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--color-violet);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.inlineNameSave:hover {
+  background: var(--color-sky-tint);
+}
+
+.inlineNameError {
+  margin: 0;
+  color: var(--color-error);
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 0.72rem;
+  line-height: 1rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.cardDetails {
+  min-width: 0;
+}
+
+.cardDetailsSummary {
+  min-height: 12px;
+  color: var(--color-muted);
+  font-size: 0.7rem;
+  line-height: 12px;
+  text-align: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+.cardDetailsSummary::-webkit-details-marker {
+  display: none;
+}
+
+.cardDetailsSummary::after {
+  content: ' ▾';
+}
+
+.cardDetails[open] .cardDetailsSummary::after {
+  content: ' ▴';
+}
+
+.cardMeta {
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  line-height: 1rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.cardError {
+  margin: 2px 0 0;
+  color: var(--color-error);
+  font-size: 0.72rem;
+  line-height: 1rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.replaceList {
+  display: grid;
+  gap: 6px;
+  max-height: 300px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.replaceOption {
+  appearance: none;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 4px 10px 4px 4px;
+  color: var(--color-navy);
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-align: left;
+  background: var(--color-white);
+  border: 2px solid var(--color-divider);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.replaceOption:hover {
+  background: var(--page);
+  border-color: var(--color-violet);
+}
+
+.replaceThumb {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  background: var(--page);
+  border-radius: 8px;
+}
+
+.replacePosition {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.replaceName {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1199px) {
+  .galleryLayout {
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .galleryPanel {
+    padding: 20px;
+  }
+
+  .slotGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 899px) {
+  .galleryLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .galleryPanel {
+    min-height: 0;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .galleryEmblem {
+    display: none;
+  }
+
+  .galleryPanelTop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .galleryImport {
+    padding-top: 10px;
+  }
+
+  .galleryImportActions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .galleryFooter {
+    margin-top: 4px;
+  }
+
+  .slotGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 599px) {
+  .slotGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .emptySlot,
+  .nextSlot {
+    min-height: 124px;
+  }
+
+  .galleryImportActions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 419px) {
+  .slotGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .framingEditor {
@@ -1803,6 +2675,10 @@
 @media (prefers-reduced-motion: reduce) {
   .progressFill {
     transition: none;
+  }
+
+  .recentBadge {
+    animation: none;
   }
 
   .projectMenu {

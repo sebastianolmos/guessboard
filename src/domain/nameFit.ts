@@ -330,3 +330,26 @@ export function evaluateNameFit(
     blockers,
   };
 }
+
+/**
+ * Short, localized field message used beside inline name fields on cards.
+ * Invalid edits stay editable and block export through the shared readiness.
+ */
+export function getInlineNameIssue(fit: NameFit): string | null {
+  if (fit.ready) {
+    return null;
+  }
+
+  if (fit.missingGlyphs.length > 0) {
+    return `Este símbolo no se puede imprimir: ${fit.missingGlyphs.join(' ')}. Prueba otro.`;
+  }
+
+  if (
+    fit.main.blocker?.kind === 'blank' ||
+    fit.secret.blocker?.kind === 'blank'
+  ) {
+    return 'Escribe un nombre.';
+  }
+
+  return 'El nombre es muy largo. Prueba uno más corto.';
+}

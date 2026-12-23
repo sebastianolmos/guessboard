@@ -40,6 +40,16 @@ export function SessionDraftNotices({
     return null;
   }
 
+  const hasNotice =
+    draftRecovered ||
+    (draftStatus === 'unavailable' && hasWork) ||
+    draftError !== null ||
+    confirmingDiscard;
+
+  if (!hasNotice) {
+    return null;
+  }
+
   return (
     <div className={styles.draftNotices}>
       {draftRecovered ? (

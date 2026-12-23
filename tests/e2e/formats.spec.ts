@@ -283,8 +283,15 @@ test('imports WebP, BMP, AVIF, animated GIF and oriented transparent images', as
   ]);
 
   await expect(
-    page.getByText('Importación terminada: 6 añadidas.'),
+    page.getByText('Añadiste 6 personajes. Ya tienes 6 de 24.'),
   ).toBeVisible({ timeout: 30_000 });
+  const detailSummaries = page.getByText('Detalles');
+  const detailCount = await detailSummaries.count();
+
+  for (let index = 0; index < detailCount; index += 1) {
+    await detailSummaries.nth(index).click();
+  }
+
   await expect(page.getByText('60 × 40 px · WebP')).toBeVisible();
   await expect(page.getByText('16 × 8 px · BMP')).toBeVisible();
   await expect(page.getByText('4 × 2 px · GIF')).toBeVisible();
@@ -368,7 +375,7 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
 
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
   ).toBeVisible();
   const origin = new URL(page.url()).origin;
   const png = await createCanvasImage(page, 'image/png', 30, 20, 'solid-blue');
@@ -400,6 +407,7 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
   await expect(
     page.getByRole('heading', { level: 4, name: 'pegada' }),
   ).toBeVisible();
+  await page.getByText('Detalles').click();
   await expect(page.getByText('30 × 20 px · PNG')).toBeVisible();
 
   const rejected = await page.evaluate(() => {
@@ -438,8 +446,8 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
   );
   await expect(
     page
-      .getByRole('list', { name: 'Biblioteca de imágenes' })
-      .getByRole('listitem'),
+      .getByRole('list', { name: 'Personajes de la lámina' })
+      .getByRole('article'),
   ).toHaveCount(1);
 
   const corruptPastePrevented = await page.evaluate(() => {
@@ -465,15 +473,13 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
   });
 
   expect(corruptPastePrevented).toBe(true);
-  await expect(
-    page.getByText('Importación terminada: 0 añadidas, 1 con error.'),
-  ).toBeVisible();
+  await expect(page.getByText('No pudimos abrir 1 imagen.')).toBeVisible();
   await expect(page.getByText('rota.png', { exact: true })).toBeVisible();
   await expect(page.getByText(/No se pudo leer la imagen/)).toBeVisible();
   await expect(
     page
-      .getByRole('list', { name: 'Biblioteca de imágenes' })
-      .getByRole('listitem'),
+      .getByRole('list', { name: 'Personajes de la lámina' })
+      .getByRole('article'),
   ).toHaveCount(1);
 
   const editablePastePrevented = await page.evaluate(() => {
@@ -498,8 +504,8 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
   expect(editablePastePrevented).toBe(false);
   await expect(
     page
-      .getByRole('list', { name: 'Biblioteca de imágenes' })
-      .getByRole('listitem'),
+      .getByRole('list', { name: 'Personajes de la lámina' })
+      .getByRole('article'),
   ).toHaveCount(1);
 
   for (const url of requests) {
@@ -536,10 +542,10 @@ test('pastes from the clipboard button only when the clipboard contains an image
   });
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
   ).toBeVisible();
   const pasteButton = page.getByRole('button', {
-    name: 'Pegar del portapapeles',
+    name: 'Pegar imagen',
   });
 
   await page.evaluate(async () => {
@@ -571,9 +577,10 @@ test('pastes from the clipboard button only when the clipboard contains an image
   await expect(
     page.getByRole('heading', { level: 4, name: 'Personaje 1' }),
   ).toBeVisible();
+  await page.getByText('Detalles').click();
   await expect(page.getByText('30 × 20 px · PNG')).toBeVisible();
   await expect(
-    page.getByText('Importación terminada: 1 añadida.'),
+    page.getByText('Añadiste un personaje. Ya tienes 1 de 24.'),
   ).toBeVisible();
   await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '1');
 
@@ -617,9 +624,7 @@ test('reports unsupported signatures and corrupt new formats individually', asyn
     { name: 'notas.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') },
   ]);
 
-  await expect(
-    page.getByText('Importación terminada: 0 añadidas, 4 con error.'),
-  ).toBeVisible();
+  await expect(page.getByText('No pudimos abrir 4 imágenes.')).toBeVisible();
   await expect(page.getByText('rota.gif', { exact: true })).toBeVisible();
   await expect(page.getByText(/No se pudo leer la imagen/)).toBeVisible();
   await expect(
@@ -628,5 +633,7 @@ test('reports unsupported signatures and corrupt new formats individually', asyn
   await expect(page.getByText('vector.svg', { exact: true })).toBeVisible();
   await expect(page.getByText('notas.txt', { exact: true })).toBeVisible();
   expect(await page.getByText(/Formato no compatible/).count()).toBe(3);
-  await expect(page.getByText('Tu galería está vacía')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
+  ).toBeVisible();
 });

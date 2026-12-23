@@ -41,6 +41,19 @@ async function hasNoHorizontalOverflow(page: Page) {
   );
 }
 
+function cardFor(page: Page, name: string) {
+  return page.getByRole('article', { name, exact: true });
+}
+
+function extraFor(page: Page, name: string) {
+  return page
+    .getByRole('list', { name: 'Imágenes extra' })
+    .getByRole('listitem')
+    .filter({
+      has: page.getByRole('heading', { level: 4, name, exact: true }),
+    });
+}
+
 async function importImages(page: Page, names: readonly string[]) {
   const png = await createCanvasImage(page, 600, 400);
   await page.locator('input[type="file"][multiple]').setInputFiles(
@@ -54,6 +67,12 @@ async function importImages(page: Page, names: readonly string[]) {
   for (const name of names) {
     await expect(page.getByRole('heading', { level: 4, name })).toBeVisible();
   }
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+}
+
+async function chooseMenuAction(page: Page, name: string, action: string) {
+  await page.getByRole('button', { name: `Acciones de ${name}` }).click();
+  await page.getByRole('menuitem', { name: action }).click();
 }
 
 test('edits and preserves full names with fit feedback across navigation', async ({
@@ -178,6 +197,9 @@ test('edits and preserves full names with fit feedback across navigation', async
   const nav = page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
   await nav.getByRole('button', { name: 'Personajes' }).click();
   await expect(
+    page.getByRole('heading', { level: 2, name: 'Tus personajes' }),
+  ).toBeVisible();
+  await expect(
     page.getByRole('heading', { level: 4, name: 'José Peña' }),
   ).toBeVisible();
 
@@ -192,14 +214,166 @@ test('edits and preserves full names with fit feedback across navigation', async
   expect(errors).toEqual([]);
 });
 
+test('renames card names inline with keyboard, blur, Escape, validation and preserved text paste', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/');
+  await importImages(page, ['luna', 'sol']);
+
+  const nameButton = cardFor(page, 'luna').getByRole('button', {
+    name: 'luna',
+    exact: true,
+  });
+  await nameButton.focus();
+  await page.keyboard.press('Enter');
+  const input = page.getByRole('textbox', { name: 'Nombre de luna' });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('luna');
+
+  const pastePrevented = await input.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File([new Uint8Array([1, 2, 3])], 'no.png', {
+        type: 'image/png',
+      }),
+    );
+    const event = new ClipboardEvent('paste', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: transfer,
+    });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(pastePrevented).toBe(false);
+  await expect(
+    page
+      .getByRole('list', { name: 'Personajes de la lámina' })
+      .getByRole('article'),
+  ).toHaveCount(2);
+
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('Luna Nueva');
+  await page.keyboard.press('Enter');
+  await expect(
+    cardFor(page, 'Luna Nueva').getByRole('heading', {
+      level: 4,
+      name: 'Luna Nueva',
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Luna Nueva', exact: true }),
+  ).toBeFocused();
+
+  await page.getByRole('button', { name: 'Luna Nueva', exact: true }).click();
+  const escapeInput = page.getByRole('textbox', {
+    name: 'Nombre de Luna Nueva',
+  });
+  await escapeInput.fill('Temporal');
+  await escapeInput.press('Escape');
+  await expect(
+    cardFor(page, 'Luna Nueva').getByRole('heading', {
+      level: 4,
+      name: 'Luna Nueva',
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Luna Nueva', exact: true }),
+  ).toBeFocused();
+
+  await page.getByRole('button', { name: 'sol', exact: true }).click();
+  const blurInput = page.getByRole('textbox', { name: 'Nombre de sol' });
+  await blurInput.fill('Sol');
+  await blurInput.blur();
+  await expect(
+    cardFor(page, 'Sol').getByRole('heading', { level: 4, name: 'Sol' }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sol', exact: true }).click();
+  const validationInput = page.getByRole('textbox', {
+    name: 'Nombre de Sol',
+  });
+  await validationInput.fill('');
+  await expect(page.getByText('Escribe un nombre.')).toBeVisible();
+  await expect(validationInput).toHaveAttribute('aria-invalid', 'true');
+  await validationInput.press('Escape');
+  await expect(page.getByText('Escribe un nombre.')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Sol', exact: true }).click();
+  const longInput = page.getByRole('textbox', { name: 'Nombre de Sol' });
+  await longInput.fill('Alejandra Maximiliana de la Fuente');
+  await longInput.press('Enter');
+  await expect(
+    page.getByText('El nombre es muy largo. Prueba uno más corto.'),
+  ).toBeVisible();
+
+  await page
+    .getByRole('button', {
+      name: 'Alejandra Maximiliana de la Fuente',
+      exact: true,
+    })
+    .click();
+  const symbolInput = page.getByRole('textbox', {
+    name: 'Nombre de Alejandra Maximiliana de la Fuente',
+  });
+  await symbolInput.fill('Ana 😀');
+  await symbolInput.press('Enter');
+  await expect(
+    page.getByText('Este símbolo no se puede imprimir: 😀. Prueba otro.'),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Ana 😀', exact: true }).click();
+  const fixedInput = page.getByRole('textbox', {
+    name: 'Nombre de Ana 😀',
+  });
+  await fixedInput.fill('Sol');
+  await fixedInput.press('Enter');
+  await expect(page.getByText(/por corregir/)).toHaveCount(0);
+  await expect(page.getByText('Escribe un nombre.')).toHaveCount(0);
+
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Lámina' })
+    .click();
+  const sheet = page.getByTestId('sheet-preview');
+  await expect(
+    sheet
+      .locator('[data-cell-kind="main"][data-cell-index="0"]')
+      .locator('[data-role="label-text"]'),
+  ).toHaveText('Luna Nueva');
+  await expect(
+    sheet
+      .locator('[data-cell-kind="secret"][data-main-position="1"]')
+      .locator('[data-role="label-text"]'),
+  ).toHaveText('Luna Nueva');
+  await expect(
+    sheet
+      .locator('[data-cell-kind="main"][data-cell-index="1"]')
+      .locator('[data-role="label-text"]'),
+  ).toHaveText('Sol');
+  expect(errors).toEqual([]);
+});
+
 test('jumps through a partial selected list with previous and next', async ({
   page,
 }) => {
   await page.goto('/');
   await importImages(page, ['uno', 'dos', 'tres']);
-  await page.getByRole('button', { name: 'Deseleccionar a tres' }).click();
-  await page.getByRole('button', { name: 'Deseleccionar a dos' }).click();
-  await page.getByRole('button', { name: 'Seleccionar a dos' }).click();
+  await chooseMenuAction(page, 'tres', 'Quitar de la lámina');
+  await chooseMenuAction(page, 'dos', 'Quitar de la lámina');
+  await extraFor(page, 'dos')
+    .getByRole('button', { name: 'Añadir a dos a la lámina' })
+    .click();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
     .getByRole('button', { name: 'Editar' })

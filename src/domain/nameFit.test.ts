@@ -7,6 +7,7 @@ import {
   evaluateNameFit,
   findMissingGlyphs,
   formatMeasurement,
+  getInlineNameIssue,
   layoutCenteredText,
   layoutLabelText,
   measureLabelTextWidthUnits,
@@ -176,5 +177,18 @@ describe('name fit feedback', () => {
     expect(fit.main.blocker?.kind).toBe('missing-glyphs');
     expect(fit.secret.blocker?.kind).toBe('missing-glyphs');
     expect(fit.blockers[0]).toContain('😀');
+  });
+
+  it('describes short inline card issues for blank, long and unsupported names', () => {
+    expect(getInlineNameIssue(evaluateNameFit('Luna'))).toBeNull();
+    expect(getInlineNameIssue(evaluateNameFit('   '))).toBe(
+      'Escribe un nombre.',
+    );
+    expect(
+      getInlineNameIssue(evaluateNameFit('Alejandra Maximiliana de la Fuente')),
+    ).toBe('El nombre es muy largo. Prueba uno más corto.');
+    expect(getInlineNameIssue(evaluateNameFit('Ana 😀'))).toBe(
+      'Este símbolo no se puede imprimir: 😀. Prueba otro.',
+    );
   });
 });

@@ -93,7 +93,7 @@ test('saves and reopens a named local project with all session state and draft s
     })),
   );
   await expect(
-    page.getByText('Importación terminada: 25 añadidas.'),
+    page.getByText('Añadiste 25 personajes. Ya tienes 24 de 24.'),
   ).toBeVisible({ timeout: 30_000 });
 
   await navigation(page).getByRole('button', { name: 'Editar' }).click();
@@ -322,7 +322,7 @@ test('saves and reopens a named local project with all session state and draft s
 
   await navigation(page).getByRole('button', { name: 'Personajes' }).click();
   await expect(
-    page.getByRole('button', { name: 'Seleccionar a P25' }),
+    page.getByRole('button', { name: 'Cambiar a P25 en la lámina' }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -346,9 +346,9 @@ test('rejects malformed, incompatible and oversized project files without losing
   await page
     .locator('input[type="file"][multiple]')
     .setInputFiles([{ name: 'Ana.png', mimeType: 'image/png', buffer: png }]);
-  await expect(page.getByText('Importación terminada: 1 añadida.')).toBeVisible(
-    { timeout: 30_000 },
-  );
+  await expect(
+    page.getByText('Añadiste un personaje. Ya tienes 1 de 24.'),
+  ).toBeVisible({ timeout: 30_000 });
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
   await page.getByLabel('Título de la lámina').fill('Trabajo actual');
 

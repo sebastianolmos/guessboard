@@ -62,7 +62,7 @@ test('serves the Spanish GuessBoard shell at the site root', async ({
     navigation.getByRole('button', { name: 'Lámina' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
   ).toBeVisible();
   expect(await hasNoHorizontalOverflow(page)).toBe(true);
 
@@ -86,7 +86,7 @@ test('serves the Spanish GuessBoard shell at the site root', async ({
     page.getByRole('heading', { level: 1, name: 'GuessBoard' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 
@@ -141,7 +141,7 @@ test('shows the compact A2 header, first creative action and accessible project 
 
   const fileChoice = page.getByText('Elegir imágenes', { exact: true });
   const pasteButton = page.getByRole('button', {
-    name: 'Pegar del portapapeles',
+    name: 'Pegar imagen',
   });
   await expect(fileChoice).toBeVisible();
   await expect(pasteButton).toBeVisible();
@@ -152,6 +152,32 @@ test('shows the compact A2 header, first creative action and accessible project 
   expect(fileBox!.y + fileBox!.height).toBeLessThanOrEqual(768);
   expect(pasteBox!.y + pasteBox!.height).toBeLessThanOrEqual(768);
   expect(await hasNoHorizontalOverflow(page)).toBe(true);
+
+  const panel = page.getByRole('complementary', {
+    name: 'Panel de personajes',
+  });
+  const panelBox = await panel.boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(panelBox!.width).toBeGreaterThanOrEqual(290);
+  expect(panelBox!.width).toBeLessThanOrEqual(300);
+  const slotGrid = page.getByRole('list', {
+    name: 'Personajes de la lámina',
+  });
+  expect(
+    await slotGrid.evaluate(
+      (element) =>
+        getComputedStyle(element).gridTemplateColumns.split(' ').length,
+    ),
+  ).toBe(6);
+  await expect(slotGrid.getByRole('listitem')).toHaveCount(24);
+  const gridBox = await slotGrid.boundingBox();
+  expect(gridBox).not.toBeNull();
+  expect(gridBox!.y + gridBox!.height).toBeLessThanOrEqual(768);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight <= window.innerHeight,
+    ),
+  ).toBe(true);
 
   const projectInput = page.getByLabel('Elegir archivo de proyecto');
   expect(await projectInput.evaluate((element) => element.tabIndex)).toBe(-1);

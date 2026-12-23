@@ -255,7 +255,7 @@ test('frames both previews and the navigation thumbnail with immediate persisten
   const nav = page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
   await nav.getByRole('button', { name: 'Personajes' }).click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Tus personajes' }),
   ).toBeVisible();
   const thumbnail = page.getByRole('img', { name: 'Miniatura de foto' });
   await expect(thumbnail).toBeVisible();

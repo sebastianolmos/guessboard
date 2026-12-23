@@ -3,12 +3,14 @@ import styles from '../App.module.css';
 
 interface ConfirmRemovalDialogProps {
   characterName: string;
+  inBoard?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
 export function ConfirmRemovalDialog({
   characterName,
+  inBoard = true,
   onCancel,
   onConfirm,
 }: ConfirmRemovalDialogProps) {
@@ -65,8 +67,9 @@ export function ConfirmRemovalDialog({
           ¿Eliminar a {characterName}?
         </h3>
         <p id={descriptionId} className={styles.dialogText}>
-          Se quitará de la biblioteca y se liberará su posición de selección.
-          Esta acción no se puede deshacer.
+          {inBoard
+            ? 'Se quitará de la biblioteca y se liberará su posición de selección. Esta acción no se puede deshacer.'
+            : 'Se quitará de la biblioteca. Esta acción no se puede deshacer.'}
         </p>
         <div className={styles.dialogActions}>
           <button

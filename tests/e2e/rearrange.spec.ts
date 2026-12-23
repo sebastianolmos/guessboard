@@ -43,9 +43,13 @@ async function importImages(page: Page, names: readonly string[]) {
     })),
   );
 
-  for (const name of names) {
-    await expect(page.getByRole('heading', { level: 4, name })).toBeVisible();
-  }
+  await expect(
+    page.getByText(
+      names.length === 1
+        ? 'Añadiste un personaje. Ya tienes 1 de 24.'
+        : `Añadiste ${names.length} personajes. Ya tienes ${Math.min(names.length, 24)} de 24.`,
+    ),
+  ).toBeVisible({ timeout: 30_000 });
 }
 
 function navigation(page: Page) {

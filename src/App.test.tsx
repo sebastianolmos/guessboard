@@ -15,7 +15,6 @@ import {
   IMPORT_DECODE_MESSAGE,
   IMPORT_UNSUPPORTED_MESSAGE,
 } from './domain/importRules';
-import { SELECTION_LIMIT_MESSAGE } from './domain/session';
 import type {
   SessionDraftAsset,
   SessionDraftSnapshot,
@@ -133,6 +132,54 @@ function cardFor(name: string): HTMLElement {
   }
 
   return card;
+}
+
+function slotPositionFor(name: string): number | null {
+  const card = cardFor(name);
+  const grid = card.closest('ol[aria-label="Personajes de la lámina"]');
+  return grid ? Number(card.getAttribute('data-slot-position')) : null;
+}
+
+function isExtraCharacter(name: string): boolean {
+  return cardFor(name).closest('ul[aria-label="Imágenes extra"]') !== null;
+}
+
+function openCardMenu(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Acciones de ${name}` }));
+}
+
+function chooseCardMenuItem(name: string, label: string) {
+  openCardMenu(name);
+  fireEvent.click(screen.getByRole('menuitem', { name: label }));
+}
+
+function removeFromBoard(name: string) {
+  chooseCardMenuItem(name, 'Quitar de la lámina');
+}
+
+function addExtraToBoard(name: string) {
+  fireEvent.click(
+    within(cardFor(name)).getByRole('button', {
+      name: `Añadir a ${name} a la lámina`,
+    }),
+  );
+}
+
+function openCapacityDialogForExtra(name: string) {
+  fireEvent.click(
+    within(cardFor(name)).getByRole('button', {
+      name: `Cambiar a ${name} en la lámina`,
+    }),
+  );
+}
+
+function confirmRemovalDialog(name: string) {
+  const dialog = screen.getByRole('alertdialog', {
+    name: `¿Eliminar a ${name}?`,
+  });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Eliminar personaje' }),
+  );
 }
 
 interface PasteEntry {
@@ -277,7 +324,7 @@ describe('App shell and navigation', () => {
     );
     const galleryHeading = screen.getByRole('heading', {
       level: 2,
-      name: 'Personajes',
+      name: 'Crea tu lámina',
     });
     await waitFor(() => expect(galleryHeading).toHaveFocus());
   });
@@ -336,7 +383,7 @@ describe('Gallery imports', () => {
     });
 
     expect(
-      await screen.findByText('Importación terminada: 1 añadida.'),
+      await screen.findByText('Añadiste un personaje. Ya tienes 1 de 24.'),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 4, name: 'foto' }),
@@ -345,15 +392,23 @@ describe('Gallery imports', () => {
       screen.getByRole('img', { name: 'Miniatura de foto' }),
     ).toHaveAttribute('src', 'blob:thumbnail-1');
     expect(screen.getByText('640 × 480 px · JPEG')).toBeInTheDocument();
+    expect(slotPositionFor('foto')).toBe(1);
     expect(
-      within(cardFor('foto')).getByText('Seleccionado · posición 1'),
+      screen.getByRole('button', { name: 'Acciones de foto' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Deseleccionar a foto' }),
+      screen.getByRole('heading', { level: 2, name: 'Tus personajes' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Ver mi lámina' }),
+    ).toHaveAttribute('data-emphasis', 'secondary');
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '1');
+    expect(
+      within(cardFor('foto')).getByRole('heading', { level: 4, name: 'foto' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('accepts dropped files and reports individual failures', async () => {
@@ -386,7 +441,7 @@ describe('Gallery imports', () => {
     });
 
     expect(
-      await screen.findByText('Importación terminada: 1 añadida, 2 con error.'),
+      await screen.findByText('Se añadió 1 imagen. No pudimos abrir 2.'),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 4, name: 'válida' }),
@@ -430,11 +485,9 @@ describe('Gallery imports', () => {
     expect(screen.getByText('640 × 480 px · WebP')).toBeInTheDocument();
     expect(harness.decodeImage).toHaveBeenCalledWith(pasted);
     expect(
-      screen.getByText('Importación terminada: 1 añadida.'),
+      screen.getByText('Añadiste un personaje. Ya tienes 1 de 24.'),
     ).toBeInTheDocument();
-    expect(
-      within(cardFor('pegada')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
+    expect(slotPositionFor('pegada')).toBe(1);
   });
 
   it('fills 24 positions with 24 rapid generic pastes without extra clicks', async () => {
@@ -457,7 +510,7 @@ describe('Gallery imports', () => {
     });
 
     expect(
-      await screen.findByText('Importación terminada: 24 añadidas.'),
+      await screen.findByText('Añadiste 24 personajes. Ya tienes 24 de 24.'),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
@@ -467,15 +520,11 @@ describe('Gallery imports', () => {
         .getAllByRole('heading', { level: 4 })
         .map((heading) => heading.textContent),
     ).toEqual(
-      Array.from({ length: 24 }, (_, index) => `Personaje ${24 - index}`),
+      Array.from({ length: 24 }, (_, index) => `Personaje ${index + 1}`),
     );
 
     for (let number = 1; number <= 24; number += 1) {
-      expect(
-        within(cardFor(`Personaje ${number}`)).getByText(
-          `Seleccionado · posición ${number}`,
-        ),
-      ).toBeInTheDocument();
+      expect(slotPositionFor(`Personaje ${number}`)).toBe(number);
     }
   });
 
@@ -530,7 +579,9 @@ describe('Gallery imports', () => {
 
       expect(harness.decodeImage).not.toHaveBeenCalled();
       expect(fetchSpy).not.toHaveBeenCalled();
-      expect(screen.getByText('Tu galería está vacía')).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
+      ).toBeInTheDocument();
       expect(document.querySelectorAll('img')).toHaveLength(0);
     } finally {
       vi.unstubAllGlobals();
@@ -558,7 +609,9 @@ describe('Gallery imports', () => {
 
       expect(event.defaultPrevented).toBe(false);
       expect(harness.decodeImage).not.toHaveBeenCalled();
-      expect(screen.getByText('Tu galería está vacía')).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
+      ).toBeInTheDocument();
     } finally {
       input.remove();
     }
@@ -583,18 +636,18 @@ describe('Gallery imports', () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(
-      await screen.findByText(
-        'Importación terminada: 0 añadidas, 1 con error.',
-      ),
+      await screen.findByText('No pudimos abrir 1 imagen.'),
     ).toBeInTheDocument();
     expect(screen.getByText('vector.svg').closest('li')).toHaveTextContent(
       IMPORT_UNSUPPORTED_MESSAGE,
     );
     expect(harness.decodeImage).not.toHaveBeenCalled();
-    expect(screen.getByText('Tu galería está vacía')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
+    ).toBeInTheDocument();
   });
 
-  it('keeps more than 24 imports and rejects the 25th selection in the UI', async () => {
+  it('keeps more than 24 imports in extras and swaps deliberately at capacity', async () => {
     const harness = createAppHarness();
     renderApp(harness);
     const files = Array.from({ length: 26 }, (_, index) =>
@@ -604,75 +657,87 @@ describe('Gallery imports', () => {
     fireEvent.change(getImportInput(), { target: { files } });
 
     expect(
-      await screen.findByText('Importación terminada: 26 añadidas.'),
+      await screen.findByText('Añadiste 26 personajes. Ya tienes 24 de 24.'),
     ).toBeInTheDocument();
 
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '24');
     expect(
-      screen.getByText(/Has alcanzado el límite de 24/),
+      screen.getByRole('heading', { level: 3, name: 'Imágenes extra (2)' }),
     ).toBeInTheDocument();
+    expect(isExtraCharacter('personaje-25')).toBe(true);
+    expect(isExtraCharacter('personaje-26')).toBe(true);
+    expect(slotPositionFor('personaje-01')).toBe(1);
+    expect(slotPositionFor('personaje-24')).toBe(24);
     expect(
-      within(cardFor('personaje-25')).getByText('Sin seleccionar'),
-    ).toBeInTheDocument();
+      screen.getByRole('button', { name: 'Ver mi lámina' }),
+    ).toHaveAttribute('data-emphasis', 'primary');
     expect(
-      within(cardFor('personaje-26')).getByText('Sin seleccionar'),
-    ).toBeInTheDocument();
-    expect(
-      within(cardFor('personaje-01')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
-    expect(
-      within(cardFor('personaje-24')).getByText('Seleccionado · posición 24'),
-    ).toBeInTheDocument();
+      within(cardFor('personaje-25')).getByRole('button', {
+        name: 'Cambiar a personaje-25 en la lámina',
+      }),
+    ).toBeVisible();
 
+    openCapacityDialogForExtra('personaje-25');
+    const dialog = screen.getByRole('dialog', {
+      name: 'Tu lámina ya tiene 24 personajes. ¿Cuál quieres cambiar?',
+    });
+    expect(
+      within(dialog).getByText(/dejar sitio a «personaje-25»/),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(
+      screen.queryByRole('dialog', {
+        name: 'Tu lámina ya tiene 24 personajes. ¿Cuál quieres cambiar?',
+      }),
+    ).not.toBeInTheDocument();
+    expect(slotPositionFor('personaje-01')).toBe(1);
+    expect(isExtraCharacter('personaje-25')).toBe(true);
+
+    openCapacityDialogForExtra('personaje-25');
+    const reopened = screen.getByRole('dialog', {
+      name: 'Tu lámina ya tiene 24 personajes. ¿Cuál quieres cambiar?',
+    });
     fireEvent.click(
-      screen.getByRole('button', { name: 'Seleccionar a personaje-25' }),
+      within(reopened).getByRole('button', {
+        name: 'Sustituir a personaje-01 en la posición 1',
+      }),
     );
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      SELECTION_LIMIT_MESSAGE,
-    );
+    expect(slotPositionFor('personaje-25')).toBe(1);
+    expect(isExtraCharacter('personaje-01')).toBe(true);
+    expect(isExtraCharacter('personaje-26')).toBe(true);
     expect(
-      within(cardFor('personaje-25')).getByText('Sin seleccionar'),
+      screen.getByText(
+        '«personaje-25» ocupa la posición 1 y «personaje-01» pasa a Imágenes extra.',
+      ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Acciones de personaje-25' }),
+    ).toHaveFocus();
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '24');
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Deseleccionar a personaje-01' }),
-    );
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Seleccionar a personaje-25' }),
-    );
-
+    removeFromBoard('personaje-24');
+    expect(isExtraCharacter('personaje-24')).toBe(true);
     expect(
-      within(cardFor('personaje-25')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-
-    expect(screen.getByText(/Hay más de 24 imágenes/)).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Deseleccionar todos' }),
-    );
+      screen.getByRole('button', { name: 'Añadir imagen en la posición 24' }),
+    ).toBeVisible();
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
-    ).toHaveAttribute('aria-valuenow', '0');
-    expect(
-      screen.getByRole('button', { name: 'Deseleccionar todos' }),
-    ).toBeDisabled();
+    ).toHaveAttribute('aria-valuenow', '23');
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Seleccionar últimos 24' }),
-    );
+    addExtraToBoard('personaje-01');
+    expect(slotPositionFor('personaje-01')).toBe(24);
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '24');
-    expect(
-      screen.getByRole('button', { name: 'Seleccionar últimos 24' }),
-    ).toBeDisabled();
-  }, 15_000);
+  }, 30_000);
 });
 
 describe('Gallery order and bulk selection', () => {
@@ -680,7 +745,7 @@ describe('Gallery order and bulk selection', () => {
     vi.clearAllMocks();
   });
 
-  it('shows the newest import first and selects or deselects all characters', async () => {
+  it('keeps slot order and moves bulk selections through extras with an explicit consequence', async () => {
     const harness = createAppHarness();
     renderApp(harness);
 
@@ -695,57 +760,89 @@ describe('Gallery order and bulk selection', () => {
     await screen.findByRole('heading', { level: 4, name: 'segunda' });
 
     expect(
-      screen
+      within(screen.getByRole('list', { name: 'Personajes de la lámina' }))
         .getAllByRole('heading', { level: 4 })
         .map((heading) => heading.textContent),
-    ).toEqual(['segunda', 'primera']);
+    ).toEqual(['primera', 'segunda']);
+    expect(slotPositionFor('primera')).toBe(1);
+    expect(slotPositionFor('segunda')).toBe(2);
+    expect(
+      screen.queryByRole('heading', { level: 3, name: /^Imágenes extra/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Añadir todos los extras' }),
+    ).not.toBeInTheDocument();
 
-    const selectAll = screen.getByRole('button', {
-      name: 'Seleccionar todos',
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Quitar todos de la lámina' }),
+    );
+    const bulkDialog = screen.getByRole('alertdialog', {
+      name: '¿Quitar todos de la lámina?',
     });
-    const deselectAll = screen.getByRole('button', {
-      name: 'Deseleccionar todos',
-    });
+    expect(
+      within(bulkDialog).getByText(
+        /Se moverán 2 personajes a Imágenes extra y conservarán su nombre y encuadre/,
+      ),
+    ).toBeVisible();
+    expect(
+      within(bulkDialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+    fireEvent.click(
+      within(bulkDialog).getByRole('button', { name: 'Cancelar' }),
+    );
+    expect(
+      screen.queryByRole('alertdialog', {
+        name: '¿Quitar todos de la lámina?',
+      }),
+    ).not.toBeInTheDocument();
+    expect(slotPositionFor('primera')).toBe(1);
+    expect(slotPositionFor('segunda')).toBe(2);
 
-    expect(
-      screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
-    ).toHaveAttribute('aria-valuenow', '2');
-    expect(
-      within(cardFor('primera')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
-    expect(
-      within(cardFor('segunda')).getByText('Seleccionado · posición 2'),
-    ).toBeInTheDocument();
-    expect(selectAll).toBeDisabled();
-    expect(deselectAll).toBeEnabled();
-
-    fireEvent.click(deselectAll);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Quitar todos de la lámina' }),
+    );
+    fireEvent.click(
+      within(
+        screen.getByRole('alertdialog', {
+          name: '¿Quitar todos de la lámina?',
+        }),
+      ).getByRole('button', { name: 'Quitar todos' }),
+    );
 
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '0');
     expect(
-      within(cardFor('segunda')).getByText('Sin seleccionar'),
+      screen.getByRole('heading', { level: 3, name: 'Imágenes extra (2)' }),
     ).toBeInTheDocument();
+    expect(isExtraCharacter('primera')).toBe(true);
+    expect(isExtraCharacter('segunda')).toBe(true);
     expect(
-      within(cardFor('primera')).getByText('Sin seleccionar'),
-    ).toBeInTheDocument();
-    expect(selectAll).toBeEnabled();
-    expect(deselectAll).toBeDisabled();
+      screen.queryByRole('button', { name: 'Quitar todos de la lámina' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Imágenes extra' }))
+        .getAllByRole('heading', { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['segunda', 'primera']);
 
-    fireEvent.click(selectAll);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Añadir todos los extras' }),
+    );
 
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '2');
+    expect(slotPositionFor('segunda')).toBe(1);
+    expect(slotPositionFor('primera')).toBe(2);
     expect(
-      within(cardFor('segunda')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
-    expect(
-      within(cardFor('primera')).getByText('Seleccionado · posición 2'),
-    ).toBeInTheDocument();
-    expect(selectAll).toBeDisabled();
-    expect(deselectAll).toBeEnabled();
+      screen.queryByRole('heading', { level: 3, name: /^Imágenes extra/ }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Acciones de segunda' }),
+      ).toHaveFocus(),
+    );
   });
 });
 
@@ -771,7 +868,7 @@ describe('Gallery clipboard button', () => {
     try {
       renderApp(harness);
       const pasteButton = screen.getByRole('button', {
-        name: 'Pegar del portapapeles',
+        name: 'Pegar imagen',
       });
 
       await waitFor(() => expect(pasteButton).toBeEnabled());
@@ -788,9 +885,7 @@ describe('Gallery clipboard button', () => {
         }),
       ).toBeInTheDocument();
       expect(screen.getByText('30 × 20 px · PNG')).toBeInTheDocument();
-      expect(
-        within(cardFor('Personaje 1')).getByText('Seleccionado · posición 1'),
-      ).toBeInTheDocument();
+      expect(slotPositionFor('Personaje 1')).toBe(1);
       expect(getType).toHaveBeenCalledWith('image/png');
       expect(harness.decodeImage).toHaveBeenCalledTimes(1);
     } finally {
@@ -811,7 +906,7 @@ describe('Gallery clipboard button', () => {
     try {
       renderApp();
       const pasteButton = screen.getByRole('button', {
-        name: 'Pegar del portapapeles',
+        name: 'Pegar imagen',
       });
 
       expect(
@@ -848,7 +943,7 @@ describe('Gallery clipboard button', () => {
     try {
       renderApp();
       const pasteButton = screen.getByRole('button', {
-        name: 'Pegar del portapapeles',
+        name: 'Pegar imagen',
       });
 
       await waitFor(() => expect(pasteButton).toBeEnabled());
@@ -878,7 +973,7 @@ describe('Gallery clipboard button', () => {
     try {
       renderApp();
       const pasteButton = screen.getByRole('button', {
-        name: 'Pegar del portapapeles',
+        name: 'Pegar imagen',
       });
 
       expect(pasteButton).toBeDisabled();
@@ -904,11 +999,9 @@ describe('Gallery replacement, navigation and removal', () => {
       target: { files: [makeFile('original.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'original' });
-    expect(
-      within(cardFor('original')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
+    expect(slotPositionFor('original')).toBe(1);
 
-    const replaceInput = screen.getByLabelText('Reemplazar imagen de original');
+    const replaceInput = screen.getByLabelText('Cambiar imagen de original');
     harness.decodeImage.mockRejectedValueOnce(new Error('Bad replacement.'));
     fireEvent.change(replaceInput, {
       target: { files: [makeFile('rota.jpg')] },
@@ -918,23 +1011,19 @@ describe('Gallery replacement, navigation and removal', () => {
       IMPORT_DECODE_MESSAGE,
     );
     expect(screen.getByText('1200 × 800 px · JPEG')).toBeInTheDocument();
-    expect(
-      within(cardFor('original')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
+    expect(slotPositionFor('original')).toBe(1);
     expect(harness.revokedUrls).toHaveLength(0);
 
     harness.decodeImage.mockResolvedValueOnce(
       decodedImage({ format: 'png', width: 320, height: 200 }),
     );
-    fireEvent.change(screen.getByLabelText('Reemplazar imagen de original'), {
+    fireEvent.change(screen.getByLabelText('Cambiar imagen de original'), {
       target: { files: [makeFile('nueva.png', 'image/png')] },
     });
 
     expect(await screen.findByText('320 × 200 px · PNG')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(
-      within(cardFor('original')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
+    expect(slotPositionFor('original')).toBe(1);
     expect(harness.revokedUrls).toEqual(['blob:thumbnail-1']);
     expect(
       screen.getByRole('img', { name: 'Miniatura de original' }),
@@ -958,16 +1047,14 @@ describe('Gallery replacement, navigation and removal', () => {
     expect(
       await screen.findByRole('heading', { level: 4, name: 'original' }),
     ).toBeInTheDocument();
-    expect(
-      within(cardFor('original')).getByText('Seleccionado · posición 1'),
-    ).toBeInTheDocument();
+    expect(slotPositionFor('original')).toBe(1);
     expect(
       screen.getByRole('img', { name: 'Miniatura de original' }),
     ).toHaveAttribute('src', 'blob:thumbnail-2');
     expect(harness.revokedUrls).toHaveLength(1);
   });
 
-  it('removes unselected work immediately and confirms removal of selected work', async () => {
+  it('moves a character to extras and confirms permanent deletion for board and extra cards', async () => {
     const harness = createAppHarness();
     renderApp(harness);
 
@@ -975,21 +1062,39 @@ describe('Gallery replacement, navigation and removal', () => {
       target: { files: [makeFile('uno.jpg'), makeFile('dos.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'uno' });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Deseleccionar a dos' }),
-    );
+    removeFromBoard('dos');
+    expect(isExtraCharacter('dos')).toBe(true);
     expect(
-      within(cardFor('dos')).getByText('Sin seleccionar'),
+      screen.getByRole('heading', { level: 3, name: 'Imágenes extra (1)' }),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a dos' }));
+    openCardMenu('dos');
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Eliminar de la biblioteca' }),
+    );
+    const extraDialog = screen.getByRole('alertdialog');
+    expect(
+      within(extraDialog).getByRole('heading', { name: '¿Eliminar a dos?' }),
+    ).toBeInTheDocument();
+    expect(
+      within(extraDialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+    fireEvent.click(
+      within(extraDialog).getByRole('button', { name: 'Cancelar' }),
+    );
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Acciones de dos' }),
+    ).toHaveFocus();
+
+    chooseCardMenuItem('dos', 'Eliminar de la biblioteca');
+    confirmRemovalDialog('dos');
     expect(
       screen.queryByRole('heading', { level: 4, name: 'dos' }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(harness.revokedUrls).toEqual(['blob:thumbnail-2']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a uno' }));
+    chooseCardMenuItem('uno', 'Eliminar de la biblioteca');
     const dialog = await screen.findByRole('alertdialog');
     expect(
       within(dialog).getByRole('heading', { name: '¿Eliminar a uno?' }),
@@ -1003,17 +1108,18 @@ describe('Gallery replacement, navigation and removal', () => {
     expect(
       screen.getByRole('heading', { level: 4, name: 'uno' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Deseleccionar a uno' }),
-    ).toBeInTheDocument();
+    expect(slotPositionFor('uno')).toBe(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a uno' }));
+    chooseCardMenuItem('uno', 'Eliminar de la biblioteca');
     const reopenedDialog = await screen.findByRole('alertdialog');
     fireEvent.keyDown(reopenedDialog, { key: 'Escape' });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Acciones de uno' }),
+    ).toHaveFocus();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a uno' }));
-    const finalDialog = await screen.findByRole('alertdialog');
+    chooseCardMenuItem('uno', 'Eliminar de la biblioteca');
+    const finalDialog = screen.getByRole('alertdialog');
     fireEvent.click(
       within(finalDialog).getByRole('button', { name: 'Eliminar personaje' }),
     );
@@ -1021,7 +1127,9 @@ describe('Gallery replacement, navigation and removal', () => {
     expect(
       screen.queryByRole('heading', { level: 4, name: 'uno' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('Tu galería está vacía')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('progressbar', { name: 'Personajes seleccionados' }),
     ).toHaveAttribute('aria-valuenow', '0');
@@ -1031,7 +1139,7 @@ describe('Gallery replacement, navigation and removal', () => {
     ]);
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { level: 2, name: 'Personajes' }),
+        screen.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
       ).toHaveFocus(),
     );
   });
@@ -1053,11 +1161,10 @@ describe('Gallery replacement, navigation and removal', () => {
     expect(window.dispatchEvent(dirtyEvent)).toBe(false);
     expect(dirtyEvent.defaultPrevented).toBe(true);
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Deseleccionar a foto' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar a foto' }));
-    await screen.findByText('Tu galería está vacía');
+    removeFromBoard('foto');
+    chooseCardMenuItem('foto', 'Eliminar de la biblioteca');
+    confirmRemovalDialog('foto');
+    await screen.findByRole('heading', { level: 2, name: 'Crea tu lámina' });
 
     const cleanEvent = new Event('beforeunload', { cancelable: true });
     expect(window.dispatchEvent(cleanEvent)).toBe(true);
@@ -1293,7 +1400,7 @@ describe('Editor framing', () => {
     };
 
     fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
-    await screen.findByRole('heading', { level: 2, name: 'Personajes' });
+    await screen.findByRole('heading', { level: 2, name: 'Tus personajes' });
     expect(
       screen.getByRole('img', { name: 'Miniatura de foto' }),
     ).toBeInTheDocument();
@@ -1483,7 +1590,7 @@ describe('Editor names, navigation and readiness', () => {
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
-    await screen.findByRole('heading', { level: 2, name: 'Personajes' });
+    await screen.findByRole('heading', { level: 2, name: 'Tus personajes' });
     expect(
       screen.getByRole('heading', { level: 4, name: 'José Peña' }),
     ).toBeInTheDocument();
@@ -1578,13 +1685,9 @@ describe('Editor names, navigation and readiness', () => {
       await screen.findByRole('heading', { level: 4, name });
     }
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Deseleccionar a tres' }),
-    );
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Deseleccionar a dos' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a dos' }));
+    removeFromBoard('tres');
+    removeFromBoard('dos');
+    addExtraToBoard('dos');
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
     await screen.findByRole('heading', { level: 2, name: 'Editar' });
 
@@ -1803,7 +1906,7 @@ describe('Sheet preview', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
-    await screen.findByRole('heading', { level: 2, name: 'Personajes' });
+    await screen.findByRole('heading', { level: 2, name: 'Tus personajes' });
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
     await screen.findByRole('heading', { level: 2, name: 'Lámina' });
     expect(getSheetPreview()).toHaveAttribute('data-side', 'red');
@@ -2242,9 +2345,9 @@ describe('Sheet final export', () => {
       },
     });
     await screen.findByText(
-      `Importación terminada: ${names.length} ${
-        names.length === 1 ? 'añadida' : 'añadidas'
-      }.`,
+      names.length === 1
+        ? 'Añadiste un personaje. Ya tienes 1 de 24.'
+        : `Añadiste ${names.length} personajes. Ya tienes ${Math.min(names.length, 24)} de 24.`,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
@@ -2273,7 +2376,7 @@ describe('Sheet final export', () => {
         name: 'Añadir personajes',
       }),
     );
-    await screen.findByRole('heading', { level: 2, name: 'Personajes' });
+    await screen.findByRole('heading', { level: 2, name: 'Tus personajes' });
   }, 30_000);
 
   it('links blocked names to the character editor and enables export after fixing them', async () => {
@@ -2777,12 +2880,327 @@ describe('Session draft recovery', () => {
   });
 });
 
+describe('Gallery inline names, menus and extras', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renames inline with Enter, blur and Escape while preserving normal text paste', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('luna.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'luna' });
+    const characterId = harness.store.getState().slots[0]!;
+
+    fireEvent.click(
+      within(cardFor('luna')).getByRole('button', { name: 'luna' }),
+    );
+    const input = screen.getByRole('textbox', { name: 'Nombre de luna' });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('luna');
+    expect(screen.queryByText('Escribe un nombre.')).not.toBeInTheDocument();
+
+    const callsBeforePaste = harness.decodeImage.mock.calls.length;
+    let pasteEvent!: Event;
+    act(() => {
+      pasteEvent = dispatchPaste(
+        input,
+        createClipboardData([
+          {
+            kind: 'file',
+            type: 'image/png',
+            file: makeFile('no-importar.png', 'image/png'),
+          },
+        ]),
+      );
+    });
+    expect(pasteEvent.defaultPrevented).toBe(false);
+    expect(harness.decodeImage).toHaveBeenCalledTimes(callsBeforePaste);
+
+    fireEvent.change(input, { target: { value: 'Luna Nueva' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(harness.store.getState().characters[characterId]?.name).toBe(
+      'Luna Nueva',
+    );
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Luna Nueva' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Luna Nueva' })).toHaveFocus();
+
+    fireEvent.click(
+      within(cardFor('Luna Nueva')).getByRole('button', {
+        name: 'Luna Nueva',
+      }),
+    );
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Nombre de Luna Nueva' }),
+      {
+        target: { value: 'Temporal' },
+      },
+    );
+    fireEvent.keyDown(
+      screen.getByRole('textbox', { name: 'Nombre de Luna Nueva' }),
+      { key: 'Escape' },
+    );
+    expect(harness.store.getState().characters[characterId]?.name).toBe(
+      'Luna Nueva',
+    );
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Luna Nueva' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Luna Nueva' })).toHaveFocus();
+
+    fireEvent.click(
+      within(cardFor('Luna Nueva')).getByRole('button', {
+        name: 'Luna Nueva',
+      }),
+    );
+    const blurInput = screen.getByRole('textbox', {
+      name: 'Nombre de Luna Nueva',
+    });
+    fireEvent.change(blurInput, { target: { value: 'Mía' } });
+    fireEvent.blur(blurInput);
+    expect(harness.store.getState().characters[characterId]?.name).toBe('Mía');
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Mía' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows inline name issues, keeps invalid edits repairable and clears them after fixing', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('luna.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'luna' });
+    const characterId = harness.store.getState().slots[0]!;
+
+    fireEvent.click(
+      within(cardFor('luna')).getByRole('button', { name: 'luna' }),
+    );
+    const input = screen.getByRole('textbox', { name: 'Nombre de luna' });
+    fireEvent.change(input, { target: { value: '   ' } });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Escribe un nombre.')).toBeInTheDocument();
+    fireEvent.blur(input);
+
+    expect(harness.store.getState().characters[characterId]?.name).toBe('   ');
+    expect(screen.getByText('Escribe un nombre.')).toBeInTheDocument();
+    expect(screen.getByText('Hay 1 nombre por corregir.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Sin nombre' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(cardFor('Sin nombre')).getByRole('button', { name: 'Sin nombre' }),
+    );
+    const longNameInput = screen.getByRole('textbox', {
+      name: 'Nombre de Sin nombre',
+    });
+    const longName = 'Alejandra Maximiliana de la Fuente';
+    fireEvent.change(longNameInput, { target: { value: longName } });
+    fireEvent.keyDown(longNameInput, { key: 'Enter' });
+    expect(harness.store.getState().characters[characterId]?.name).toBe(
+      longName,
+    );
+    expect(
+      screen.getByText('El nombre es muy largo. Prueba uno más corto.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(cardFor(longName)).getByRole('button', { name: longName }),
+    );
+    const symbolInput = screen.getByRole('textbox', {
+      name: `Nombre de ${longName}`,
+    });
+    fireEvent.change(symbolInput, { target: { value: 'Ana 😀' } });
+    fireEvent.keyDown(symbolInput, { key: 'Enter' });
+    expect(
+      screen.getByText('Este símbolo no se puede imprimir: 😀. Prueba otro.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(cardFor('Ana 😀')).getByRole('button', { name: 'Ana 😀' }),
+    );
+    const repairedInput = screen.getByRole('textbox', {
+      name: 'Nombre de Ana 😀',
+    });
+    fireEvent.change(repairedInput, { target: { value: 'Luna' } });
+    fireEvent.keyDown(repairedInput, { key: 'Enter' });
+    expect(harness.store.getState().characters[characterId]?.name).toBe('Luna');
+    expect(screen.queryByText(/por corregir/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        /^Este símbolo|^El nombre es muy largo|^Escribe un nombre/,
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Luna' }),
+    ).toBeInTheDocument();
+  });
+
+  it('opens the active character in the editor from its portrait and accessible card menu', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+
+    fireEvent.change(getImportInput(), {
+      target: { files: [makeFile('luna.jpg'), makeFile('sol.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'luna' });
+    const solId = harness.store.getState().slots[1]!;
+
+    const menuTrigger = screen.getByRole('button', { name: 'Acciones de sol' });
+    menuTrigger.focus();
+    fireEvent.keyDown(menuTrigger, { key: 'ArrowDown' });
+    expect(
+      screen.getByRole('menuitem', { name: 'Editar personaje' }),
+    ).toHaveFocus();
+    expect(
+      screen.getAllByRole('menuitem').map((item) => item.textContent),
+    ).toEqual([
+      'Editar personaje',
+      'Cambiar imagen',
+      'Quitar de la lámina',
+      'Eliminar de la biblioteca',
+    ]);
+    fireEvent.keyDown(
+      screen.getByRole('menuitem', { name: 'Editar personaje' }),
+      {
+        key: 'Escape',
+      },
+    );
+    expect(
+      screen.queryByRole('menu', { name: 'Acciones de sol' }),
+    ).not.toBeInTheDocument();
+    expect(menuTrigger).toHaveFocus();
+
+    fireEvent.click(
+      within(cardFor('sol')).getByRole('button', {
+        name: 'Abrir sol en Editar',
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Editar' }),
+      ).toHaveFocus(),
+    );
+    expect(harness.store.getState().activeCharacterId).toBe(solId);
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('sol');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
+    await screen.findByRole('heading', { level: 2, name: 'Tus personajes' });
+    chooseCardMenuItem('luna', 'Editar personaje');
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Editar' }),
+      ).toHaveFocus(),
+    );
+    expect(harness.store.getState().activeCharacterId).toBe(
+      harness.store.getState().slots[0]!,
+    );
+  });
+
+  it('returns an extra to an open slot with its identity and framing retained', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+    const names = Array.from(
+      { length: 25 },
+      (_, index) => `p${String(index + 1).padStart(2, '0')}`,
+    );
+
+    fireEvent.change(getImportInput(), {
+      target: { files: names.map((name) => makeFile(`${name}.jpg`)) },
+    });
+    await screen.findByText('Añadiste 25 personajes. Ya tienes 24 de 24.');
+    const state = harness.store.getState();
+    const extraId = Object.keys(state.characters)[24]!;
+    const firstId = state.slots[0]!;
+
+    act(() => {
+      harness.store.getState().setCharacterName(extraId, 'Mía');
+      harness.store
+        .getState()
+        .setCharacterFraming(extraId, { x: 0.25, y: 0.75 }, 2);
+      harness.store
+        .getState()
+        .setCharacterFraming(firstId, { x: 0.6, y: 0.4 }, 1.5);
+    });
+    expect(isExtraCharacter('Mía')).toBe(true);
+
+    removeFromBoard('p01');
+    expect(isExtraCharacter('p01')).toBe(true);
+    addExtraToBoard('Mía');
+    expect(slotPositionFor('Mía')).toBe(1);
+    const updated = harness.store.getState();
+    expect(updated.characters[extraId]).toMatchObject({
+      id: extraId,
+      name: 'Mía',
+      focalPoint: { x: 0.25, y: 0.75 },
+      zoom: 2,
+    });
+    expect(updated.characters[firstId]).toMatchObject({
+      id: firstId,
+      name: 'p01',
+      zoom: 1.5,
+    });
+    expect(isExtraCharacter('p01')).toBe(true);
+
+    chooseCardMenuItem('Mía', 'Editar personaje');
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Mía');
+    expect(screen.getByLabelText('Zoom')).toHaveValue('2');
+  });
+
+  it('confirms deletion of an extra only after asking and keeps focus in the extra menu', async () => {
+    const harness = createAppHarness();
+    renderApp(harness);
+    const names = Array.from(
+      { length: 25 },
+      (_, index) => `p${String(index + 1).padStart(2, '0')}`,
+    );
+
+    fireEvent.change(getImportInput(), {
+      target: { files: names.map((name) => makeFile(`${name}.jpg`)) },
+    });
+    await screen.findByText('Añadiste 25 personajes. Ya tienes 24 de 24.');
+    expect(isExtraCharacter('p25')).toBe(true);
+    chooseCardMenuItem('p25', 'Eliminar de la biblioteca');
+    expect(
+      screen.getByRole('alertdialog', { name: '¿Eliminar a p25?' }),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        screen.getByRole('alertdialog', { name: '¿Eliminar a p25?' }),
+      ).getByText(
+        'Se quitará de la biblioteca. Esta acción no se puede deshacer.',
+      ),
+    ).toBeVisible();
+    const cancelButton = within(
+      screen.getByRole('alertdialog', { name: '¿Eliminar a p25?' }),
+    ).getByRole('button', { name: 'Cancelar' });
+    expect(cancelButton).toHaveFocus();
+    fireEvent.click(cancelButton);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(isExtraCharacter('p25')).toBe(true);
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Imágenes extra (1)' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Acciones de p25' }),
+    ).toHaveFocus();
+  });
+});
+
 describe('Gallery keyboard focus', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('moves focus to a neighbor card after removing an unselected card', async () => {
+  it('moves focus to a neighbor card after confirming removal of an extra card', async () => {
     const harness = createAppHarness();
     renderApp(harness);
 
@@ -2790,24 +3208,23 @@ describe('Gallery keyboard focus', () => {
       target: { files: [makeFile('uno.jpg'), makeFile('dos.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'uno' });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Deseleccionar a uno' }),
-    );
+    removeFromBoard('uno');
 
-    const removeUno = screen.getByRole('button', { name: 'Eliminar a uno' });
-    removeUno.focus();
-    expect(removeUno).toHaveFocus();
-
-    fireEvent.click(removeUno);
+    chooseCardMenuItem('uno', 'Eliminar de la biblioteca');
+    const dialog = screen.getByRole('alertdialog');
+    expect(
+      within(dialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+    confirmRemovalDialog('uno');
 
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: 'Eliminar a dos' }),
+        screen.getByRole('button', { name: 'Acciones de dos' }),
       ).toHaveFocus(),
     );
   });
 
-  it('moves focus to the library header after removing the last card', async () => {
+  it('moves focus to the gallery heading after removing the last card', async () => {
     const harness = createAppHarness();
     renderApp(harness);
 
@@ -2815,17 +3232,12 @@ describe('Gallery keyboard focus', () => {
       target: { files: [makeFile('uno.jpg')] },
     });
     await screen.findByRole('heading', { level: 4, name: 'uno' });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Deseleccionar a uno' }),
-    );
-
-    const removeUno = screen.getByRole('button', { name: 'Eliminar a uno' });
-    removeUno.focus();
-    fireEvent.click(removeUno);
+    chooseCardMenuItem('uno', 'Eliminar de la biblioteca');
+    confirmRemovalDialog('uno');
 
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { level: 3, name: 'Biblioteca' }),
+        screen.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
       ).toHaveFocus(),
     );
   });
@@ -2842,7 +3254,7 @@ describe('Gallery keyboard focus', () => {
     const pending = createDeferred<DecodedImage>();
     harness.decodeImage.mockImplementationOnce(() => pending.promise);
 
-    const replaceInput = screen.getByLabelText('Reemplazar imagen de original');
+    const replaceInput = screen.getByLabelText('Cambiar imagen de original');
     replaceInput.focus();
     fireEvent.change(replaceInput, {
       target: { files: [makeFile('nueva.jpg')] },
@@ -2850,7 +3262,7 @@ describe('Gallery keyboard focus', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: 'Deseleccionar a original' }),
+        screen.getByRole('button', { name: 'Acciones de original' }),
       ).toHaveFocus(),
     );
 

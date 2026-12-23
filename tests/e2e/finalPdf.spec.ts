@@ -147,9 +147,9 @@ async function importFiles(
   await page.locator('input[type="file"][multiple]').setInputFiles([...files]);
   await expect(
     page.getByText(
-      `Importación terminada: ${files.length} ${
-        files.length === 1 ? 'añadida' : 'añadidas'
-      }.`,
+      files.length === 1
+        ? 'Añadiste un personaje. Ya tienes 1 de 24.'
+        : `Añadiste ${files.length} personajes. Ya tienes ${Math.min(files.length, 24)} de 24.`,
     ),
   ).toBeVisible({ timeout: 30_000 });
 }
@@ -402,7 +402,7 @@ test('links incomplete work to fixes and disables final export', async ({
   ).toBeVisible();
   await page.getByRole('button', { name: 'Añadir personajes' }).click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Tus personajes' }),
   ).toBeVisible();
 });
 

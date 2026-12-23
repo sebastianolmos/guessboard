@@ -54,11 +54,17 @@ async function importImages(
   await page.locator('input[type="file"][multiple]').setInputFiles(files);
   await expect(
     page.getByText(
-      `Importación terminada: ${images.length} ${
-        images.length === 1 ? 'añadida' : 'añadidas'
-      }.`,
+      images.length === 1
+        ? `Añadiste un personaje. Ya tienes ${Math.min(images.length, 24)} de 24.`
+        : `Añadiste ${images.length} personajes. Ya tienes ${Math.min(images.length, 24)} de 24.`,
     ),
   ).toBeVisible({ timeout: 30_000 });
+}
+
+function slotItem(page: Page, position: number) {
+  return page
+    .getByRole('list', { name: 'Personajes de la lámina' })
+    .locator(`[data-slot-position="${position}"]`);
 }
 
 function navigation(page: Page) {
@@ -93,7 +99,7 @@ test('autosaves locally, restores after reload and can discard the draft', async
     })),
   );
   await expect(
-    page.getByText('Importación terminada: 24 añadidas.'),
+    page.getByText('Añadiste 24 personajes. Ya tienes 24 de 24.'),
   ).toBeVisible({ timeout: 30_000 });
 
   await navigation(page).getByRole('button', { name: 'Editar' }).click();
@@ -175,15 +181,15 @@ test('autosaves locally, restores after reload and can discard the draft', async
   await expect(page.getByText('Borrador guardado')).toHaveCount(0);
   await expect(page.getByText('0 de 24')).toBeVisible();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
   ).toBeFocused();
 
   await page.reload();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+    page.getByRole('heading', { level: 2, name: 'Crea tu lámina' }),
   ).toBeVisible();
   await expect(page.getByText('Recuperamos tu borrador')).toHaveCount(0);
   await expect(page.getByText('0 de 24')).toBeVisible();
@@ -237,29 +243,25 @@ test('restores generic names and holes across reload without renaming or filling
     })),
   );
   await expect(
-    page.getByText('Importación terminada: 3 añadidas.'),
+    page.getByText('Añadiste 3 personajes. Ya tienes 3 de 24.'),
   ).toBeVisible({ timeout: 30_000 });
 
-  const library = page.getByRole('list', { name: 'Biblioteca de imágenes' });
-  const card = (name: string) =>
-    library.getByRole('listitem').filter({
-      has: page.getByRole('heading', { level: 4, name, exact: true }),
-    });
-
-  await page
-    .getByRole('button', { name: 'Deseleccionar a Personaje 2' })
-    .click();
+  await page.getByRole('button', { name: 'Acciones de Personaje 2' }).click();
+  await page.getByRole('menuitem', { name: 'Quitar de la lámina' }).click();
   await expect(page.getByText('Borrador guardado')).toBeVisible({
     timeout: 10_000,
   });
 
   await page.reload();
   await expect(page.getByText('Recuperamos tu borrador')).toBeVisible();
+  await expect(slotItem(page, 1)).toContainText('Personaje 1');
+  await expect(slotItem(page, 3)).toContainText('Personaje 3');
   await expect(
-    card('Personaje 1').getByText('Seleccionado · posición 1'),
+    page.getByRole('button', { name: 'Añadir imagen en la posición 2' }),
   ).toBeVisible();
-  await expect(card('Personaje 2').getByText('Sin seleccionar')).toBeVisible();
   await expect(
-    card('Personaje 3').getByText('Seleccionado · posición 3'),
+    page
+      .getByRole('list', { name: 'Imágenes extra' })
+      .getByRole('heading', { level: 4, name: 'Personaje 2', exact: true }),
   ).toBeVisible();
 });

@@ -627,6 +627,74 @@ describe('session store selection', () => {
     expect(state.slots).toEqual(characterIds.slice(-24).reverse());
     expect(getSelectedCount(state.slots)).toBe(24);
   });
+
+  it('adds available extras into holes without displacing characters', async () => {
+    const harness = createHarness();
+    const files = Array.from({ length: 26 }, (_, index) =>
+      makeFile(`personaje-${String(index + 1).padStart(2, '0')}.jpg`),
+    );
+
+    await harness.store.getState().importFiles(files);
+
+    const characterIds = Object.keys(harness.store.getState().characters);
+    const [extraOneId, extraTwoId] = characterIds.slice(24) as [string, string];
+    harness.store.getState().deselectCharacter(characterIds[2]!);
+    harness.store.getState().deselectCharacter(characterIds[5]!);
+
+    const activeBefore = harness.store.getState().activeCharacterId;
+    const added = harness.store.getState().addAvailableExtras();
+    const state = harness.store.getState();
+
+    expect(added).toBe(2);
+    expect(state.slots[2]).toBe(extraTwoId);
+    expect(state.slots[5]).toBe(extraOneId);
+    expect(state.slots[0]).toBe(characterIds[0]);
+    expect(state.slots[1]).toBe(characterIds[1]);
+    expect(getSelectedCount(state.slots)).toBe(24);
+    expect(state.activeCharacterId).toBe(activeBefore);
+
+    expect(harness.store.getState().addAvailableExtras()).toBe(0);
+  });
+
+  it('replaces a full-board character with an extra and keeps the displaced identity and framing', async () => {
+    const harness = createHarness();
+    const files = Array.from({ length: 25 }, (_, index) =>
+      makeFile(`personaje-${String(index + 1).padStart(2, '0')}.jpg`),
+    );
+
+    await harness.store.getState().importFiles(files);
+
+    const characterIds = Object.keys(harness.store.getState().characters);
+    const displacedId = characterIds[4]!;
+    const extraId = characterIds[24]!;
+    harness.store.getState().setCharacterName(displacedId, '  José Peña  ');
+    harness.store
+      .getState()
+      .setCharacterFraming(displacedId, { x: 0.3, y: 0.6 }, 2);
+    const displacedBefore = harness.store.getState().characters[displacedId]!;
+
+    const replaced = harness.store
+      .getState()
+      .replaceSelectedWithExtra(displacedId, extraId);
+    const state = harness.store.getState();
+
+    expect(replaced).toBe(true);
+    expect(state.slots[4]).toBe(extraId);
+    expect(state.slots).not.toContain(displacedId);
+    expect(state.characters[displacedId]).toEqual(displacedBefore);
+    expect(state.characters[displacedId]?.name).toBe('  José Peña  ');
+    expect(state.activeCharacterId).toBe(extraId);
+    expect(state.selectionNotice).toBeNull();
+
+    expect(
+      harness.store.getState().replaceSelectedWithExtra(extraId, extraId),
+    ).toBe(false);
+    expect(
+      harness.store
+        .getState()
+        .replaceSelectedWithExtra(characterIds[0]!, extraId),
+    ).toBe(false);
+  });
 });
 
 describe('session store rearrangement', () => {

@@ -198,6 +198,11 @@ export interface SessionState {
   deselectCharacter: (characterId: string) => void;
   selectAllCharacters: () => void;
   deselectAllCharacters: () => void;
+  addAvailableExtras: () => number;
+  replaceSelectedWithExtra: (
+    selectedCharacterId: string,
+    extraCharacterId: string,
+  ) => boolean;
   swapSlots: (fromIndex: number, toIndex: number) => void;
   replaceCharacter: (characterId: string, file: File) => Promise<void>;
   removeCharacter: (characterId: string) => void;
@@ -1511,6 +1516,78 @@ export function createSessionStore(
           slots: createMainSlots(current.slots.length),
           selectionNotice: null,
         });
+      },
+
+      addAvailableExtras() {
+        const current = get();
+        const selectedIds = new Set(
+          current.slots.filter((slot): slot is string => slot !== null),
+        );
+        const extrasNewestFirst = listCharactersNewestFirst(
+          current.characters,
+        ).filter((character) => !selectedIds.has(character.id));
+        const nextSlots = [...current.slots];
+        let added = 0;
+        let firstAddedId: string | null = null;
+
+        for (const extra of extrasNewestFirst) {
+          const emptySlot = findFirstEmptySlot(nextSlots);
+
+          if (emptySlot === -1) {
+            break;
+          }
+
+          nextSlots[emptySlot] = extra.id;
+          added += 1;
+          firstAddedId ??= extra.id;
+        }
+
+        if (added === 0) {
+          return 0;
+        }
+
+        const activeCharacterId =
+          current.activeCharacterId &&
+          nextSlots.includes(current.activeCharacterId)
+            ? current.activeCharacterId
+            : firstAddedId;
+
+        set({
+          slots: nextSlots,
+          activeCharacterId,
+          selectionNotice: null,
+        });
+        return added;
+      },
+
+      replaceSelectedWithExtra(selectedCharacterId, extraCharacterId) {
+        const current = get();
+
+        if (
+          selectedCharacterId === extraCharacterId ||
+          !current.characters[selectedCharacterId] ||
+          !current.characters[extraCharacterId]
+        ) {
+          return false;
+        }
+
+        const slotIndex = current.slots.indexOf(selectedCharacterId);
+
+        if (
+          slotIndex === -1 ||
+          isCharacterSelected(current.slots, extraCharacterId)
+        ) {
+          return false;
+        }
+
+        const nextSlots = [...current.slots];
+        nextSlots[slotIndex] = extraCharacterId;
+        set({
+          slots: nextSlots,
+          activeCharacterId: extraCharacterId,
+          selectionNotice: null,
+        });
+        return true;
       },
 
       swapSlots(fromIndex, toIndex) {
