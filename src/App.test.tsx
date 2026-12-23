@@ -980,7 +980,7 @@ describe('Editor framing', () => {
     return harness;
   }
 
-  it('shows two live previews, updates framing, confirms and resets it', async () => {
+  it('shows two live previews, applies framing immediately to previews and thumbnails, and resets it', async () => {
     const harness = await importAndOpenEditor();
     const characterId = Object.keys(harness.store.getState().characters)[0]!;
     const original =
@@ -1002,14 +1002,18 @@ describe('Editor framing', () => {
       'src',
       'blob:thumbnail-1',
     );
+    const jumpButton = screen.getByRole('button', {
+      name: 'Posición 1: foto',
+    });
+    const jumpImage = jumpButton.querySelector('img');
+    expect(jumpImage).not.toBeNull();
+    expect(jumpImage).toHaveAttribute('src', 'blob:thumbnail-1');
     expect(screen.getByLabelText('Zoom')).toHaveValue('1');
     expect(screen.getByText('1,0×')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Encuadre pendiente de confirmar.',
-    );
     expect(
-      screen.getByRole('button', { name: 'Confirmar encuadre' }),
-    ).toBeEnabled();
+      screen.queryByRole('button', { name: 'Confirmar encuadre' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Restablecer encuadre' }),
     ).toBeDisabled();
@@ -1027,17 +1031,10 @@ describe('Editor framing', () => {
       width: mainPreview.style.width,
       height: mainPreview.style.height,
     };
-
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Encuadre confirmado.',
-    );
-    expect(
-      screen.getByRole('button', { name: 'Confirmar encuadre' }),
-    ).toBeDisabled();
-    expect(
-      harness.store.getState().characters[characterId]?.cropConfirmed,
-    ).toBe(true);
+    expect(jumpImage?.style.left).toBe(initialMainStyle.left);
+    expect(jumpImage?.style.top).toBe(initialMainStyle.top);
+    expect(jumpImage?.style.width).toBe(initialMainStyle.width);
+    expect(jumpImage?.style.height).toBe(initialMainStyle.height);
 
     fireEvent.change(screen.getByLabelText('Zoom'), {
       target: { value: '2' },
@@ -1045,12 +1042,6 @@ describe('Editor framing', () => {
 
     expect(screen.getByLabelText('Zoom')).toHaveValue('2');
     expect(screen.getByText('2,0×')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Encuadre pendiente de confirmar.',
-    );
-    expect(
-      screen.getByRole('button', { name: 'Confirmar encuadre' }),
-    ).toBeEnabled();
     expect(
       screen.getByRole('button', { name: 'Restablecer encuadre' }),
     ).toBeEnabled();
@@ -1058,11 +1049,12 @@ describe('Editor framing', () => {
       2,
       12,
     );
-    expect(
-      harness.store.getState().characters[characterId]?.cropConfirmed,
-    ).toBe(false);
     expect(mainPreview.style.width).not.toBe(initialMainStyle.width);
     expect(mainPreview.style.left).not.toBe(initialMainStyle.left);
+    expect(jumpImage?.style.left).toBe(mainPreview.style.left);
+    expect(jumpImage?.style.top).toBe(mainPreview.style.top);
+    expect(jumpImage?.style.width).toBe(mainPreview.style.width);
+    expect(jumpImage?.style.height).toBe(mainPreview.style.height);
     expect(
       harness.store.getState().images[
         harness.store.getState().characters[characterId]!.imageId
@@ -1071,6 +1063,7 @@ describe('Editor framing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Acercar' }));
     expect(screen.getByText('2,1×')).toBeInTheDocument();
+    expect(jumpImage?.style.width).toBe(mainPreview.style.width);
     fireEvent.click(screen.getByRole('button', { name: 'Alejar' }));
     expect(screen.getByText('2,0×')).toBeInTheDocument();
 
@@ -1084,22 +1077,20 @@ describe('Editor framing', () => {
     expect(mainPreview.style.top).toBe(initialMainStyle.top);
     expect(mainPreview.style.width).toBe(initialMainStyle.width);
     expect(mainPreview.style.height).toBe(initialMainStyle.height);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Encuadre pendiente de confirmar.',
-    );
+    expect(jumpImage?.style.left).toBe(initialMainStyle.left);
+    expect(jumpImage?.style.width).toBe(initialMainStyle.width);
     expect(
       screen.getByRole('button', { name: 'Restablecer encuadre' }),
     ).toBeDisabled();
   });
 
-  it('keeps framing and confirmation across navigation and view changes', async () => {
+  it('keeps framing across navigation and view changes without confirmation', async () => {
     const harness = await importAndOpenEditor();
     const characterId = Object.keys(harness.store.getState().characters)[0]!;
 
     fireEvent.change(screen.getByLabelText('Zoom'), {
       target: { value: '2' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
     const preview = screen.getByRole('img', {
       name: 'Vista previa secreta de foto',
     });
@@ -1108,6 +1099,15 @@ describe('Editor framing', () => {
       top: preview.style.top,
       width: preview.style.width,
       height: preview.style.height,
+    };
+    const jumpImage = screen
+      .getByRole('button', { name: 'Posición 1: foto' })
+      .querySelector('img');
+    const savedJumpStyle = {
+      left: jumpImage?.style.left,
+      top: jumpImage?.style.top,
+      width: jumpImage?.style.width,
+      height: jumpImage?.style.height,
     };
 
     fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
@@ -1121,12 +1121,10 @@ describe('Editor framing', () => {
 
     expect(screen.getByLabelText('Zoom')).toHaveValue('2');
     expect(screen.getByText('2,0×')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Encuadre confirmado.',
-    );
     expect(
-      screen.getByRole('button', { name: 'Confirmar encuadre' }),
-    ).toBeDisabled();
+      screen.queryByRole('button', { name: 'Confirmar encuadre' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     const restoredPreview = screen.getByRole('img', {
       name: 'Vista previa secreta de foto',
     });
@@ -1134,12 +1132,20 @@ describe('Editor framing', () => {
     expect(restoredPreview.style.top).toBe(savedStyle.top);
     expect(restoredPreview.style.width).toBe(savedStyle.width);
     expect(restoredPreview.style.height).toBe(savedStyle.height);
-    expect(
-      harness.store.getState().characters[characterId]?.cropConfirmed,
-    ).toBe(true);
+    const restoredJumpImage = screen
+      .getByRole('button', { name: 'Posición 1: foto' })
+      .querySelector('img');
+    expect(restoredJumpImage?.style.left).toBe(savedJumpStyle.left);
+    expect(restoredJumpImage?.style.top).toBe(savedJumpStyle.top);
+    expect(restoredJumpImage?.style.width).toBe(savedJumpStyle.width);
+    expect(restoredJumpImage?.style.height).toBe(savedJumpStyle.height);
+    expect(harness.store.getState().characters[characterId]?.zoom).toBeCloseTo(
+      2,
+      12,
+    );
   });
 
-  it('warns about low resolution per preview without blocking confirmation', async () => {
+  it('warns about low resolution per preview without blocking editing', async () => {
     const harness = createAppHarness();
     harness.decodeImage.mockResolvedValueOnce(
       decodedImage({ width: 300, height: 200 }),
@@ -1160,12 +1166,10 @@ describe('Editor framing', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Confirmar encuadre' }),
-    ).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Encuadre confirmado.',
-    );
+      screen.queryByRole('button', { name: 'Confirmar encuadre' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Acercar' }));
+    expect(screen.getByLabelText('Zoom')).toHaveValue('1.1');
   });
 
   it('adds low resolution warnings when zooming a large image', async () => {
@@ -1188,8 +1192,8 @@ describe('Editor framing', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Confirmar encuadre' }),
-    ).toBeEnabled();
+      screen.queryByRole('button', { name: 'Confirmar encuadre' }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -1267,19 +1271,17 @@ describe('Editor names, navigation and readiness', () => {
 
     expect(
       screen.getByRole('progressbar', { name: 'Personajes listos' }),
-    ).toHaveAttribute('aria-valuenow', '0');
+    ).toHaveAttribute('aria-valuenow', '3');
     expect(
       screen.getByText(/^3 de 24 personajes seleccionados$/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/^Encuadres confirmados: 0 · Nombres que caben/),
-    ).toHaveTextContent('3');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
+      screen.getByText(/^Nombres que caben en ambas etiquetas: 3\.$/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('3 de 24 listos')).toBeInTheDocument();
     expect(
-      screen.getByRole('progressbar', { name: 'Personajes listos' }),
-    ).toHaveAttribute('aria-valuenow', '1');
-    expect(screen.getByText('1 de 24 listos')).toBeInTheDocument();
+      screen.queryByRole('button', { name: 'Confirmar encuadre' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(getNameInput()).toHaveValue('bruno');
@@ -1300,9 +1302,9 @@ describe('Editor names, navigation and readiness', () => {
       screen.getByRole('button', { name: 'Posición 1: José Peña' }),
     );
     expect(getNameInput()).toHaveValue(rawName);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Encuadre confirmado.',
-    );
+    expect(
+      screen.queryByRole('button', { name: 'Confirmar encuadre' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
     await screen.findByRole('heading', { level: 2, name: 'Galería' });
@@ -1322,9 +1324,7 @@ describe('Editor names, navigation and readiness', () => {
     expect(
       screen.getByRole('group', { name: 'Etiqueta secreta' }),
     ).toHaveTextContent('José Peña');
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Encuadre confirmado.',
-    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('shows clear blockers for long, blank and non-printable names', async () => {
@@ -1352,12 +1352,13 @@ describe('Editor names, navigation and readiness', () => {
       screen.getByText(/^Etiqueta secreta: No cabe en la etiqueta secreta/),
     ).toBeInTheDocument();
     expect(nameInput).toHaveAttribute('aria-invalid', 'true');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar encuadre' }));
     expect(
       screen.getByRole('progressbar', { name: 'Personajes listos' }),
     ).toHaveAttribute('aria-valuenow', '0');
     expect(screen.getByText(/Pendiente: .*No cabe/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Hay 1 nombre por corregir en las etiquetas.'),
+    ).toBeInTheDocument();
 
     fireEvent.change(nameInput, { target: { value: '   ' } });
     expect(mainLabel).toHaveTextContent('Nombre vacío');
@@ -1414,7 +1415,7 @@ describe('Editor names, navigation and readiness', () => {
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('dos');
     expect(
       screen.getByRole('progressbar', { name: 'Personajes listos' }),
-    ).toHaveAttribute('aria-valuetext', '0 de 24 personajes listos');
+    ).toHaveAttribute('aria-valuetext', '2 de 24 personajes listos');
     expect(
       screen.getByText(/^2 de 24 personajes seleccionados$/),
     ).toBeInTheDocument();
@@ -1422,8 +1423,8 @@ describe('Editor names, navigation and readiness', () => {
       screen.getByText('Faltan 22 personajes por seleccionar en la Galería.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Quedan 2 encuadres por confirmar.'),
-    ).toBeInTheDocument();
+      screen.queryByText(/encuadre por confirmar/),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('uno');

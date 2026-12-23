@@ -119,7 +119,6 @@ export interface SessionState {
     zoom: number,
   ) => void;
   resetCharacterFraming: (characterId: string) => void;
-  confirmCharacterCrop: (characterId: string) => void;
   setCharacterName: (characterId: string, name: string) => void;
   setActiveCharacter: (characterId: string) => void;
   close: () => void;
@@ -235,7 +234,6 @@ export function createSessionStore(
             ...character,
             focalPoint: next.focalPoint,
             zoom: next.zoom,
-            cropConfirmed: false,
           },
         },
       });
@@ -357,7 +355,6 @@ export function createSessionStore(
             name: getCharacterName(file.name),
             focalPoint: { x: 0.5, y: 0.5 },
             zoom: 1,
-            cropConfirmed: false,
           };
 
           set((state) => ({
@@ -586,7 +583,6 @@ export function createSessionStore(
               imageId,
               focalPoint: { x: 0.5, y: 0.5 },
               zoom: 1,
-              cropConfirmed: false,
             },
           },
           pendingReplacements: omitKey(
@@ -641,25 +637,6 @@ export function createSessionStore(
 
       resetCharacterFraming(characterId) {
         updateCharacterFraming(characterId, DEFAULT_FOCAL_POINT, DEFAULT_ZOOM);
-      },
-
-      confirmCharacterCrop(characterId) {
-        const current = get();
-        const character = current.characters[characterId];
-
-        if (!character || character.cropConfirmed) {
-          return;
-        }
-
-        set({
-          characters: {
-            ...current.characters,
-            [characterId]: {
-              ...character,
-              cropConfirmed: true,
-            },
-          },
-        });
       },
 
       setCharacterName(characterId, name) {

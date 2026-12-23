@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CROP_PENDING_BLOCKER,
   IMAGE_MISSING_BLOCKER,
   deriveReadiness,
   evaluateCharacterReadiness,
@@ -37,31 +36,24 @@ function makeCharacter(
     name: 'Ana',
     focalPoint: { x: 0.5, y: 0.5 },
     zoom: 1,
-    cropConfirmed: true,
     ...overrides,
   };
 }
 
 describe('character readiness', () => {
-  it('requires an image, confirmed framing and a printable fitting name', () => {
+  it('is ready with an available image and a printable fitting name by default', () => {
     const character = makeCharacter('a');
     const image = makeImage('image-a');
 
     expect(evaluateCharacterReadiness(character, image, 1).ready).toBe(true);
+    expect(
+      evaluateCharacterReadiness({ ...character, zoom: 2.4 }, image, 1).ready,
+    ).toBe(true);
 
     const missingImage = evaluateCharacterReadiness(character, undefined, 1);
     expect(missingImage.ready).toBe(false);
     expect(missingImage.imageReady).toBe(false);
     expect(missingImage.blockers).toEqual([IMAGE_MISSING_BLOCKER]);
-
-    const pendingCrop = evaluateCharacterReadiness(
-      makeCharacter('b', { cropConfirmed: false }),
-      image,
-      2,
-    );
-    expect(pendingCrop.ready).toBe(false);
-    expect(pendingCrop.cropReady).toBe(false);
-    expect(pendingCrop.blockers).toContain(CROP_PENDING_BLOCKER);
 
     const blankName = evaluateCharacterReadiness(
       makeCharacter('c', { name: '   ' }),
@@ -70,9 +62,9 @@ describe('character readiness', () => {
     );
     expect(blankName.ready).toBe(false);
     expect(blankName.nameReady).toBe(false);
-    expect(blankName.blockers).toContain(
+    expect(blankName.blockers).toEqual([
       'El nombre está vacío. Escribe un nombre para el personaje.',
-    );
+    ]);
 
     const longName = evaluateCharacterReadiness(
       makeCharacter('d', { name: 'Alejandra Maximiliana de la Fuente' }),
@@ -92,7 +84,6 @@ describe('session readiness summary', () => {
       a: makeCharacter('a', { name: 'Ana' }),
       b: makeCharacter('b', {
         name: '   ',
-        cropConfirmed: false,
       }),
     };
     const images: Record<string, ImageRecord> = {
@@ -107,14 +98,12 @@ describe('session readiness summary', () => {
 
     expect(readiness.slotCount).toBe(24);
     expect(readiness.selectedCount).toBe(2);
-    expect(readiness.cropConfirmedCount).toBe(1);
     expect(readiness.nameReadyCount).toBe(1);
     expect(readiness.readyCount).toBe(1);
     expect(readiness.ready).toBe(false);
     expect(readiness.characters.map((entry) => entry.position)).toEqual([1, 3]);
     expect(readiness.characters[0]?.ready).toBe(true);
     expect(readiness.characters[1]?.blockers).toEqual([
-      CROP_PENDING_BLOCKER,
       'El nombre está vacío. Escribe un nombre para el personaje.',
     ]);
   });
@@ -161,7 +150,7 @@ describe('session readiness summary', () => {
 
     characters['character-1'] = {
       ...characters['character-1']!,
-      cropConfirmed: false,
+      name: '   ',
     };
     expect(deriveReadiness(slots, characters, images).ready).toBe(false);
   });

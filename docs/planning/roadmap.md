@@ -51,14 +51,14 @@
 
 ## 007 Names and navigation
 
-**Done.** Full names, measured Helvetica fit feedback in both label bands, previous/next and thumbnail navigation, and readiness progress are implemented and verified; printed readability and final font/size remain pending for 011; see [status](../status.md).
+**Done.** Full names, measured Helvetica fit feedback in both label bands, cropped navigation thumbnails, previous/next navigation, immediately applied framing without a separate confirmation state, and readiness progress are implemented and verified; printed readability and final font/size remain pending for 011; see [status](../status.md).
 
 - **Needs 006.** Reuse drafts and both previews. Add full names, measured fit feedback, previous, next, thumbnail jumps and readiness progress. Exclude sheet interactions.
 - **Accept** edits survive navigation and both labels show the intended text or a clear blocker. Test whitespace, Spanish glyphs, overflow and partial lists. Inspect readability and focus. Print size remains provisional until 011.
 
 ## 008 Complete sheet preview
 
-- **Needs 007.** Render the shared scene using confirmed crops, labels and empty placeholders. Add side switch. Defer swaps and downloads of final sheets.
+- **Needs 007.** Render the shared scene using applied framing, labels and empty placeholders. Add side switch. Defer swaps and downloads of final sheets.
 - **Accept** both upright sides update on edits with incomplete work allowed. Test counts, identity, permutations and scaled bounds at two sizes. Inspect visual alignment and clipping on tablet.
 
 ## 009 Rearrangement and revision

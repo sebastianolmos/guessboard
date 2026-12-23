@@ -100,7 +100,12 @@ test('edits and preserves full names with fit feedback across navigation', async
 
   await expect(selectedList.getByRole('button')).toHaveCount(3);
   await expect(nameInput).toHaveValue('carla');
-  await expect(readyProgress).toHaveAttribute('aria-valuenow', '0');
+  await expect(readyProgress).toHaveAttribute('aria-valuenow', '3');
+  await expect(page.getByText('3 de 24 listos')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Confirmar encuadre' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveCount(0);
   await nameInput.focus();
   await expect(nameInput).toBeFocused();
   const describedBy = await nameInput.getAttribute('aria-describedby');
@@ -125,9 +130,8 @@ test('edits and preserves full names with fit feedback across navigation', async
     page.getByRole('heading', { name: 'Encuadre de José Peña' }),
   ).toBeVisible();
 
-  await page.getByRole('button', { name: 'Confirmar encuadre' }).click();
-  await expect(readyProgress).toHaveAttribute('aria-valuenow', '1');
-  await expect(page.getByText('1 de 24 listos')).toBeVisible();
+  await expect(readyProgress).toHaveAttribute('aria-valuenow', '3');
+  await expect(page.getByText('3 de 24 listos')).toBeVisible();
 
   const nextButton = page.getByRole('button', { name: 'Siguiente' });
   const previousButton = page.getByRole('button', { name: 'Anterior' });
@@ -140,7 +144,7 @@ test('edits and preserves full names with fit feedback across navigation', async
   await previousButton.click();
   await expect(nameInput).toHaveValue(rawName);
   await expect(mainLabel).toContainText('José Peña');
-  await expect(page.getByRole('status')).toHaveText('Encuadre confirmado.');
+  await expect(page.getByRole('status')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Posición 3: carla' }).click();
   await expect(nameInput).toHaveValue('carla');
@@ -156,6 +160,10 @@ test('edits and preserves full names with fit feedback across navigation', async
   await expect(
     page.getByText(/^Etiqueta principal: No cabe en la etiqueta principal/),
   ).toBeVisible();
+  await expect(readyProgress).toHaveAttribute('aria-valuenow', '2');
+  await expect(
+    page.getByText('Hay 1 nombre por corregir en las etiquetas.'),
+  ).toBeVisible();
 
   await nameInput.fill('   ');
   await expect(mainLabel).toContainText('Nombre vacío');
@@ -168,6 +176,7 @@ test('edits and preserves full names with fit feedback across navigation', async
   await nameInput.fill(rawName);
   await expect(mainLabel).toContainText('José Peña');
   await expect(secretLabel).toContainText('José Peña');
+  await expect(readyProgress).toHaveAttribute('aria-valuenow', '3');
 
   const nav = page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
   await nav.getByRole('button', { name: 'Galería' }).click();
@@ -179,7 +188,7 @@ test('edits and preserves full names with fit feedback across navigation', async
   await expect(nameInput).toHaveValue(rawName);
   await expect(mainLabel).toContainText('José Peña');
   await expect(secretLabel).toContainText('José Peña');
-  await expect(page.getByRole('status')).toHaveText('Encuadre confirmado.');
+  await expect(page.getByRole('status')).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await hasNoHorizontalOverflow(page)).toBe(true);
@@ -210,13 +219,14 @@ test('jumps through a partial selected list with previous and next', async ({
   await expect(nameInput).toHaveValue('dos');
   await expect(
     page.getByRole('progressbar', { name: 'Personajes listos' }),
-  ).toHaveAttribute('aria-valuetext', '0 de 24 personajes listos');
+  ).toHaveAttribute('aria-valuetext', '2 de 24 personajes listos');
   await expect(
     page.getByText('2 de 24 personajes seleccionados'),
   ).toBeVisible();
   await expect(
     page.getByText('Faltan 22 personajes por seleccionar en la Galería.'),
   ).toBeVisible();
+  await expect(page.getByText(/encuadre por confirmar/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Anterior' }).click();

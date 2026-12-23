@@ -29,7 +29,7 @@ flowchart TD
 | --- | --- |
 | Project | Template ID and revision, image and character records by ID, ordered main positions holding character IDs or empty slots |
 | Image | Stable image ID, original file reference, format and oriented pixel dimensions |
-| Character | Stable character ID, image ID, original name, normalized focal point, zoom and crop confirmation |
+| Character | Stable character ID, image ID, original name, normalized focal point and zoom |
 | UI | Active view, active character ID, visible side, pending swap, actionable errors |
 | Resource cache | Original blobs by reference, thumbnails, transient bitmaps and object URLs |
 
@@ -48,12 +48,12 @@ Keep the session in memory. Explain reload loss and request an unload warning fo
 
 Adapt react-easy-crop pan and zoom to source coordinates. Store focal fractions in [0,1] and zoom z ≥ 1 relative to minimum cover. For oriented source W × H and target aspect r, use width = min(W,H × r) / z and height = width / r. Clamp each center coordinate to fit the larger half-extent across both crops on that axis. This keeps the same center at edges but limits pan. Reset to center and unit zoom. Validate this tradeoff with edge subjects before accepting the interaction.
 
-Use the same pure rectangles for both previews and Canvas export, preserving aspect and floating precision until rasterization. A framing change requires reconfirmation. Low resolution warns per [print targets](../specifications/board-layout.md). A resize must leave both source rectangles unchanged.
+Use the same pure rectangles for both previews, navigation thumbnails and Canvas export, preserving aspect and floating precision until rasterization. The default centered framing is immediately valid, and framing changes apply and persist in the session without a separate confirmation step. Low resolution warns per [print targets](../specifications/board-layout.md). A resize must leave both source rectangles unchanged.
 
 ## One layout, two renderers
 
 A data template owns sheet size, grid inputs, side permutations and orientation. Keep paper settings and drawing style separate. Pure functions derive a sheet scene of rectangles, shared edges, labels and character references for a side. Calibration substitutes numbers and guides. A screen renderer scales the scene uniformly. dnd-kit and explicit selection invoke the same main-slot swap. Resolve secret clicks by character ID.
 
-The pdf-lib adapter converts scene coordinates once, clips photos, draws vector lines and text and optionally adds cut marks outside the sheet. Use consistent font metrics and baseline placement in both renderers. Test Spanish glyph coverage and font licensing before choosing a bundled font or compatible standard face. Reduce size within a print-tested range. Flag missing glyphs or overflow and retain the full original name. Proposed final gate requires every slot filled uniquely, decodable images, confirmed crops and nonblank printable names fitting both labels. Explain blockers without silently truncating.
+The pdf-lib adapter converts scene coordinates once, clips photos, draws vector lines and text and optionally adds cut marks outside the sheet. Use consistent font metrics and baseline placement in both renderers. Test Spanish glyph coverage and font licensing before choosing a bundled font or compatible standard face. Reduce size within a print-tested range. Flag missing glyphs or overflow and retain the full original name. Proposed final gate requires every slot filled uniquely, decodable images, applying framing and nonblank printable names fitting both labels. Explain blockers without silently truncating.
 
 Independent CSS and PDF grids risk drift. A screenshot export couples print detail to the viewport and loses vector labels. Reject both approaches. Compare measured PDF bounds to the same preview at two viewport sizes with asymmetric corner markers. Any positional or orientation mismatch invalidates the adapter. Keep browser codec, font, memory and printer risks visible in [verification](../development/testing.md).

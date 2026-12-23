@@ -1,5 +1,6 @@
-import type { RefObject } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import styles from '../App.module.css';
+import { GUESSBOARD_CROP_TARGETS, calculateFraming } from '../domain/crop';
 import { deriveReadiness } from '../domain/readiness';
 import {
   MAIN_SLOT_COUNT,
@@ -57,7 +58,6 @@ export function EditorView({ headingRef }: EditorViewProps) {
     ? getCharacterDisplayName(activeCharacter.name)
     : '';
   const remainingSelection = MAIN_SLOT_COUNT - readiness.selectedCount;
-  const remainingCrops = readiness.selectedCount - readiness.cropConfirmedCount;
   const remainingNames = readiness.selectedCount - readiness.nameReadyCount;
   const readinessMessages: string[] = [];
 
@@ -66,14 +66,6 @@ export function EditorView({ headingRef }: EditorViewProps) {
       remainingSelection === 1
         ? 'Falta 1 personaje por seleccionar en la Galería.'
         : `Faltan ${remainingSelection} personajes por seleccionar en la Galería.`,
-    );
-  }
-
-  if (remainingCrops > 0) {
-    readinessMessages.push(
-      remainingCrops === 1
-        ? 'Queda 1 encuadre por confirmar.'
-        : `Quedan ${remainingCrops} encuadres por confirmar.`,
     );
   }
 
@@ -106,8 +98,9 @@ export function EditorView({ headingRef }: EditorViewProps) {
         </h2>
         <p className={styles.panelText}>
           Edita el nombre completo y el encuadre individual de cada personaje.
-          Cada personaje necesita un encuadre confirmado y un nombre que quepa
-          en las dos etiquetas; tu sesión se conserva mientras cambias de vista.
+          El encuadre se guarda al instante y cada personaje necesita un nombre
+          que quepa en las dos etiquetas; tu sesión se conserva mientras cambias
+          de vista.
         </p>
       </div>
 
@@ -140,8 +133,7 @@ export function EditorView({ headingRef }: EditorViewProps) {
           </p>
         </div>
         <p className={styles.sectionText}>
-          Encuadres confirmados: {readiness.cropConfirmedCount} · Nombres que
-          caben en ambas etiquetas: {readiness.nameReadyCount}.
+          Nombres que caben en ambas etiquetas: {readiness.nameReadyCount}.
         </p>
         <ul className={styles.readinessList}>
           {readinessMessages.map((message) => (
@@ -223,6 +215,27 @@ export function EditorView({ headingRef }: EditorViewProps) {
               const image = images[character.imageId];
               const displayName = getCharacterDisplayName(character.name);
               const isActive = character.id === activeCharacterId;
+              let thumbnailStyle: CSSProperties | null = null;
+
+              if (image) {
+                const source = { width: image.width, height: image.height };
+                const framing = calculateFraming(
+                  source,
+                  GUESSBOARD_CROP_TARGETS,
+                  {
+                    focalPoint: character.focalPoint,
+                    zoom: character.zoom,
+                  },
+                );
+                const rect = framing.main;
+
+                thumbnailStyle = {
+                  left: `${(-rect.x / rect.width) * 100}%`,
+                  top: `${(-rect.y / rect.height) * 100}%`,
+                  width: `${(source.width / rect.width) * 100}%`,
+                  height: `${(source.height / rect.height) * 100}%`,
+                };
+              }
 
               return (
                 <li key={character.id}>
@@ -238,12 +251,21 @@ export function EditorView({ headingRef }: EditorViewProps) {
                     <span className={styles.characterJumpPosition}>
                       {position}
                     </span>
-                    {image ? (
-                      <img
-                        className={styles.characterJumpThumbnail}
-                        src={image.thumbnailUrl}
-                        alt=""
-                      />
+                    {image && thumbnailStyle ? (
+                      <span
+                        className={styles.characterJumpThumbnailFrame}
+                        style={{
+                          aspectRatio: GUESSBOARD_CROP_TARGETS.main.aspect,
+                        }}
+                      >
+                        <img
+                          className={styles.characterJumpThumbnailImage}
+                          src={image.thumbnailUrl}
+                          alt=""
+                          style={thumbnailStyle}
+                          draggable={false}
+                        />
+                      </span>
                     ) : null}
                     <span className={styles.characterJumpName}>
                       {displayName}

@@ -52,9 +52,6 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
   const resetCharacterFraming = useSessionStore(
     (state) => state.resetCharacterFraming,
   );
-  const confirmCharacterCrop = useSessionStore(
-    (state) => state.confirmCharacterCrop,
-  );
   const sessionStore = useContext(SessionStoreContext);
   const zoomInputId = useId();
   const [mediaSize, setMediaSize] = useState<MediaSize | null>(null);
@@ -169,8 +166,8 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
         <h3 className={styles.sectionTitle}>Encuadre de {displayName}</h3>
         <p className={styles.sectionText}>
           Escribe el nombre completo y ajusta la zona visible para las dos
-          formas de la lámina. El original no se modifica y los cambios se
-          conservan al cambiar de personaje o de vista.
+          formas de la lámina. El encuadre inicial ya es válido y cada cambio se
+          guarda al instante; el original no se modifica.
         </p>
 
         <NameEditor character={character} nameFit={nameFit} />
@@ -250,18 +247,10 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
         <p className={styles.cropperHint}>
           Arrastra la imagen o usa las flechas del teclado para desplazarla.
           Amplía con la rueda, el deslizador, los botones + y − o las teclas + y
-          −.
+          −. Los cambios se aplican al instante.
         </p>
 
         <div className={styles.framingActions}>
-          <button
-            type="button"
-            className={styles.primaryButton}
-            disabled={character.cropConfirmed}
-            onClick={() => confirmCharacterCrop(character.id)}
-          >
-            Confirmar encuadre
-          </button>
           <button
             type="button"
             className={styles.secondaryButton}
@@ -271,19 +260,6 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
             Restablecer encuadre
           </button>
         </div>
-
-        <p
-          className={
-            character.cropConfirmed
-              ? styles.confirmedStatus
-              : styles.pendingStatus
-          }
-          role="status"
-        >
-          {character.cropConfirmed
-            ? 'Encuadre confirmado.'
-            : 'Encuadre pendiente de confirmar.'}
-        </p>
       </div>
 
       <div className={styles.framingSide}>

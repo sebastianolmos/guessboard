@@ -57,7 +57,7 @@ async function hasNoHorizontalOverflow(page: Page) {
   );
 }
 
-test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize and navigation', async ({
+test('frames both previews and the navigation thumbnail with immediate persistence', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -95,27 +95,33 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
   const secretPreview = page.getByRole('img', {
     name: 'Vista previa secreta de foto',
   });
+  const navigationThumbnail = page
+    .getByRole('button', { name: 'Posición 1: foto' })
+    .locator('img');
   await expect(mainPreview).toBeVisible();
   await expect(secretPreview).toBeVisible();
+  await expect(navigationThumbnail).toBeVisible();
   await page.waitForFunction(() =>
     Array.from(document.querySelectorAll('img'))
-      .filter((image) => image.alt.startsWith('Vista previa'))
+      .filter(
+        (image) =>
+          image.alt.startsWith('Vista previa') ||
+          image.closest('button[aria-label^="Posición"]'),
+      )
       .every((image) => image.complete && image.naturalWidth > 0),
   );
 
   const slider = page.getByLabel('Zoom');
-  const confirmButton = page.getByRole('button', {
-    name: 'Confirmar encuadre',
-  });
   const resetButton = page.getByRole('button', {
     name: 'Restablecer encuadre',
   });
-  const status = page.getByRole('status');
 
+  await expect(
+    page.getByRole('button', { name: 'Confirmar encuadre' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveCount(0);
   await expect(slider).toHaveValue('1');
   await expect(page.getByText('1,0×', { exact: true })).toBeVisible();
-  await expect(status).toHaveText('Encuadre pendiente de confirmar.');
-  await expect(confirmButton).toBeEnabled();
   await expect(resetButton).toBeDisabled();
   await expect(
     page.getByText('Resolución suficiente para las dos vistas a 300 DPI.'),
@@ -123,16 +129,11 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
 
   const initialMainStyle = await previewStyle(mainPreview);
   const initialSecretStyle = await previewStyle(secretPreview);
-
-  await confirmButton.click();
-  await expect(status).toHaveText('Encuadre confirmado.');
-  await expect(confirmButton).toBeDisabled();
+  expect(await previewStyle(navigationThumbnail)).toEqual(initialMainStyle);
 
   await slider.focus();
   await page.keyboard.press('End');
   await expect(page.getByText('4,0×', { exact: true })).toBeVisible();
-  await expect(status).toHaveText('Encuadre pendiente de confirmar.');
-  await expect(confirmButton).toBeEnabled();
   await expect(resetButton).toBeEnabled();
   await expect(page.getByText(/Aviso de baja resolución/)).toBeVisible();
   await expect(
@@ -145,6 +146,9 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
       /Vista secreta: la zona de recorte ofrece 102 × 100 px; se recomiendan 244 × 239 px a 300 DPI\./,
     ),
   ).toBeVisible();
+  expect(await previewStyle(navigationThumbnail)).toEqual(
+    await previewStyle(mainPreview),
+  );
 
   await resetButton.click();
   await expect(slider).toHaveValue('1');
@@ -152,6 +156,7 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
   await expect(page.getByText(/Aviso de baja resolución/)).toHaveCount(0);
   expect(await previewStyle(mainPreview)).toEqual(initialMainStyle);
   expect(await previewStyle(secretPreview)).toEqual(initialSecretStyle);
+  expect(await previewStyle(navigationThumbnail)).toEqual(initialMainStyle);
   await expect(resetButton).toBeDisabled();
 
   await cropArea.focus();
@@ -166,13 +171,13 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
     .toBeCloseTo(100, 3);
   const keyboardEdgeMain = await previewStyle(mainPreview);
   const keyboardEdgeSecret = await previewStyle(secretPreview);
+  expect(await previewStyle(navigationThumbnail)).toEqual(keyboardEdgeMain);
 
   for (let index = 0; index < 4; index += 1) {
     await page.keyboard.press('ArrowLeft');
   }
   expect(await previewStyle(mainPreview)).toEqual(keyboardEdgeMain);
   expect(await previewStyle(secretPreview)).toEqual(keyboardEdgeSecret);
-  await expect(status).toHaveText('Encuadre pendiente de confirmar.');
 
   await resetButton.click();
   expect(await previewStyle(mainPreview)).toEqual(initialMainStyle);
@@ -195,6 +200,7 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
     .poll(async () => percentValue((await previewStyle(mainPreview)).left))
     .toBeCloseTo(0, 3);
   const leftEdgeMain = await previewStyle(mainPreview);
+  expect(await previewStyle(navigationThumbnail)).toEqual(leftEdgeMain);
 
   await page.mouse.move(centerX, centerY);
   await page.mouse.down();
@@ -223,7 +229,7 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
   await expect
     .poll(async () => Number.parseFloat(await slider.inputValue()))
     .toBeGreaterThan(1);
-  await expect(status).toHaveText('Encuadre pendiente de confirmar.');
+  await expect(resetButton).toBeEnabled();
   await resetButton.click();
   await expect(slider).toHaveValue('1');
 
@@ -232,10 +238,9 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
     await page.keyboard.press('ArrowRight');
   }
   await expect(page.getByText('2,0×', { exact: true })).toBeVisible();
-  await confirmButton.click();
-  await expect(status).toHaveText('Encuadre confirmado.');
   const savedMainStyle = await previewStyle(mainPreview);
   const savedSecretStyle = await previewStyle(secretPreview);
+  expect(await previewStyle(navigationThumbnail)).toEqual(savedMainStyle);
   const oldCropBox = await cropArea.boundingBox();
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -244,8 +249,8 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
     .not.toBe(oldCropBox?.width ?? 0);
   expect(await previewStyle(mainPreview)).toEqual(savedMainStyle);
   expect(await previewStyle(secretPreview)).toEqual(savedSecretStyle);
+  expect(await previewStyle(navigationThumbnail)).toEqual(savedMainStyle);
   await expect(page.getByText('2,0×', { exact: true })).toBeVisible();
-  await expect(status).toHaveText('Encuadre confirmado.');
   expect(await hasNoHorizontalOverflow(page)).toBe(true);
 
   const nav = page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
@@ -260,14 +265,17 @@ test('frames both previews with pan, zoom, keyboard, reset, confirmation, resize
   await nav.getByRole('button', { name: 'Editor' }).click();
   await expect(cropArea).toBeVisible();
   await expect(page.getByText('2,0×', { exact: true })).toBeVisible();
-  await expect(status).toHaveText('Encuadre confirmado.');
-  await expect(confirmButton).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'Confirmar encuadre' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveCount(0);
   expect(await previewStyle(mainPreview)).toEqual(savedMainStyle);
   expect(await previewStyle(secretPreview)).toEqual(savedSecretStyle);
+  expect(await previewStyle(navigationThumbnail)).toEqual(savedMainStyle);
   expect(errors).toEqual([]);
 });
 
-test('warns about low resolution without blocking confirmation', async ({
+test('warns about low resolution without a confirmation step', async ({
   page,
 }) => {
   await page.goto('/guessboard/');
@@ -300,11 +308,11 @@ test('warns about low resolution without blocking confirmation', async ({
       /Vista secreta: la zona de recorte ofrece 40 × 40 px; se recomiendan 244 × 239 px a 300 DPI\./,
     ),
   ).toBeVisible();
-
-  const confirmButton = page.getByRole('button', {
-    name: 'Confirmar encuadre',
-  });
-  await expect(confirmButton).toBeEnabled();
-  await confirmButton.click();
-  await expect(page.getByRole('status')).toHaveText('Encuadre confirmado.');
+  await expect(
+    page.getByRole('button', { name: 'Confirmar encuadre' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByLabel('Zoom')).toBeEnabled();
+  await page.getByRole('button', { name: 'Acercar' }).click();
+  await expect(page.getByLabel('Zoom')).toHaveValue('1.1');
 });

@@ -359,7 +359,7 @@ describe('session store selection', () => {
 });
 
 describe('session store framing', () => {
-  it('clamps framing, requires reconfirmation after changes and resets', async () => {
+  it('stores framing changes immediately, clamps them and resets', async () => {
     const harness = createHarness();
     await harness.store.getState().importFiles([makeFile('retrato.jpg')]);
     const [characterId] = Object.keys(harness.store.getState().characters);
@@ -367,7 +367,7 @@ describe('session store framing', () => {
 
     expect(initial.focalPoint).toEqual({ x: 0.5, y: 0.5 });
     expect(initial.zoom).toBe(1);
-    expect(initial.cropConfirmed).toBe(false);
+    expect('cropConfirmed' in initial).toBe(false);
 
     const requested = { x: 0.9, y: 0.2 };
     const expected = calculateFraming(
@@ -383,43 +383,18 @@ describe('session store framing', () => {
     expect(character.focalPoint.x).toBeLessThan(requested.x);
     expect(character.focalPoint.y).toBeGreaterThan(requested.y);
     expect(character.zoom).toBe(2);
-    expect(character.cropConfirmed).toBe(false);
-
-    harness.store.getState().confirmCharacterCrop(characterId!);
-    expect(
-      harness.store.getState().characters[characterId!]?.cropConfirmed,
-    ).toBe(true);
-
-    harness.store
-      .getState()
-      .setCharacterFraming(characterId!, character.focalPoint, character.zoom);
-    expect(
-      harness.store.getState().characters[characterId!]?.cropConfirmed,
-    ).toBe(true);
+    expect('cropConfirmed' in character).toBe(false);
 
     harness.store
       .getState()
       .setCharacterFraming(characterId!, character.focalPoint, 2.1);
     character = harness.store.getState().characters[characterId!]!;
     expect(character.zoom).toBe(2.1);
-    expect(character.cropConfirmed).toBe(false);
 
     harness.store.getState().resetCharacterFraming(characterId!);
     character = harness.store.getState().characters[characterId!]!;
     expect(character.focalPoint).toEqual({ x: 0.5, y: 0.5 });
     expect(character.zoom).toBe(1);
-    expect(character.cropConfirmed).toBe(false);
-
-    harness.store.getState().confirmCharacterCrop(characterId!);
-    harness.store.getState().resetCharacterFraming(characterId!);
-    expect(
-      harness.store.getState().characters[characterId!]?.cropConfirmed,
-    ).toBe(true);
-
-    harness.store.getState().confirmCharacterCrop(characterId!);
-    expect(
-      harness.store.getState().characters[characterId!]?.cropConfirmed,
-    ).toBe(true);
   });
 
   it('normalizes zoom bounds and invalid framing input and ignores unknown characters', async () => {
@@ -459,13 +434,12 @@ describe('session store framing', () => {
     const snapshot = JSON.stringify(harness.store.getState().characters);
     harness.store.getState().setCharacterFraming('missing', { x: 0, y: 0 }, 2);
     harness.store.getState().resetCharacterFraming('missing');
-    harness.store.getState().confirmCharacterCrop('missing');
     expect(JSON.stringify(harness.store.getState().characters)).toBe(snapshot);
   });
 });
 
 describe('session store names and navigation', () => {
-  it('retains full names exactly while preserving framing, crop and image data', async () => {
+  it('retains full names exactly while preserving framing and image data', async () => {
     const harness = createHarness();
     await harness.store.getState().importFiles([makeFile('foto.jpg')]);
     const [characterId] = Object.keys(harness.store.getState().characters);
@@ -478,7 +452,6 @@ describe('session store names and navigation', () => {
     harness.store
       .getState()
       .setCharacterFraming(characterId!, { x: 0.4, y: 0.6 }, 2);
-    harness.store.getState().confirmCharacterCrop(characterId!);
 
     const fullName = '  José María Peña Núñez 😀  ';
     harness.store.getState().setCharacterName(characterId!, fullName);
@@ -489,7 +462,6 @@ describe('session store names and navigation', () => {
     expect(character.focalPoint.x).toBeCloseTo(0.4, 12);
     expect(character.focalPoint.y).toBeCloseTo(0.6, 12);
     expect(character.zoom).toBe(2);
-    expect(character.cropConfirmed).toBe(true);
     expect(state.images[character.imageId]).toEqual(originalImage);
     expect(state.slots[0]).toBe(characterId);
 
@@ -545,7 +517,6 @@ describe('session store replacement', () => {
           name: 'Mía',
           focalPoint: { x: 0.2, y: 0.8 },
           zoom: 1.7,
-          cropConfirmed: true,
         },
       },
     }));
@@ -573,7 +544,6 @@ describe('session store replacement', () => {
     expect(replacedCharacter.imageId).not.toBe(oldImage.id);
     expect(replacedCharacter.focalPoint).toEqual({ x: 0.5, y: 0.5 });
     expect(replacedCharacter.zoom).toBe(1);
-    expect(replacedCharacter.cropConfirmed).toBe(false);
     expect(state.slots[0]).toBe(character.id);
     expect(state.images[oldImage.id]).toBeUndefined();
     expect(newImage.fileName).toBe('nueva.png');

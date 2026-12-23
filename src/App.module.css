@@ -312,14 +312,22 @@
   color: #ffffff;
 }
 
-.characterJumpThumbnail {
+.characterJumpThumbnailFrame {
+  position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: contain;
+  overflow: hidden;
   background: #ffffff;
   border: 1px solid var(--border);
   border-radius: 0.45rem;
+}
+
+.characterJumpThumbnailImage {
+  position: absolute;
+  display: block;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
 }
 
 .characterJumpName {
@@ -758,31 +766,6 @@
 
 .framingActions > * {
   flex: 1 1 10rem;
-}
-
-.framingActions .primaryButton:disabled {
-  cursor: default;
-}
-
-.confirmedStatus,
-.pendingStatus {
-  margin: 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid transparent;
-  border-radius: 0.75rem;
-  font-weight: 700;
-}
-
-.confirmedStatus {
-  background: #dcfce7;
-  border-color: #86efac;
-  color: #166534;
-}
-
-.pendingStatus {
-  background: #fef3c7;
-  border-color: #fcd34d;
-  color: #92400e;
 }
 
 .framingSide {

@@ -14,7 +14,6 @@ export interface CharacterRecord {
   name: string;
   focalPoint: FocalPoint;
   zoom: number;
-  cropConfirmed: boolean;
 }
 
 export interface ImageRecord {

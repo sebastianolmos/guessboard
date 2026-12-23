@@ -1,7 +1,6 @@
 import { evaluateNameFit, type NameFit } from './nameFit';
 import type { CharacterRecord, ImageRecord } from './session';
 
-export const CROP_PENDING_BLOCKER = 'Encuadre pendiente de confirmar.';
 export const IMAGE_MISSING_BLOCKER =
   'La imagen del personaje no está disponible.';
 
@@ -10,7 +9,6 @@ export interface CharacterReadiness {
   position: number | null;
   nameFit: NameFit;
   nameReady: boolean;
-  cropReady: boolean;
   imageReady: boolean;
   ready: boolean;
   blockers: string[];
@@ -19,7 +17,6 @@ export interface CharacterReadiness {
 export interface ReadinessSummary {
   slotCount: number;
   selectedCount: number;
-  cropConfirmedCount: number;
   nameReadyCount: number;
   readyCount: number;
   ready: boolean;
@@ -33,16 +30,11 @@ export function evaluateCharacterReadiness(
 ): CharacterReadiness {
   const nameFit = evaluateNameFit(character.name);
   const imageReady = image !== undefined;
-  const cropReady = character.cropConfirmed;
   const nameReady = nameFit.ready;
   const blockers: string[] = [];
 
   if (!imageReady) {
     blockers.push(IMAGE_MISSING_BLOCKER);
-  }
-
-  if (!cropReady) {
-    blockers.push(CROP_PENDING_BLOCKER);
   }
 
   blockers.push(...nameFit.blockers);
@@ -52,9 +44,8 @@ export function evaluateCharacterReadiness(
     position,
     nameFit,
     nameReady,
-    cropReady,
     imageReady,
-    ready: imageReady && cropReady && nameReady,
+    ready: imageReady && nameReady,
     blockers,
   };
 }
@@ -89,7 +80,6 @@ export function deriveReadiness(
   });
 
   const selectedCount = entries.length;
-  const cropConfirmedCount = entries.filter((entry) => entry.cropReady).length;
   const nameReadyCount = entries.filter((entry) => entry.nameReady).length;
   const readyCount = entries.filter((entry) => entry.ready).length;
   const slotCount = slots.length;
@@ -97,7 +87,6 @@ export function deriveReadiness(
   return {
     slotCount,
     selectedCount,
-    cropConfirmedCount,
     nameReadyCount,
     readyCount,
     ready:
