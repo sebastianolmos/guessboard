@@ -73,10 +73,10 @@ test('edits and preserves full names with fit feedback across navigation', async
   await importImages(page, ['ana', 'bruno', 'carla']);
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
-    .getByRole('button', { name: 'Editor' })
+    .getByRole('button', { name: 'Editar' })
     .click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Editor' }),
+    page.getByRole('heading', { level: 2, name: 'Editar' }),
   ).toBeFocused();
 
   const nameInput = page.getByRole('textbox', { name: 'Nombre completo' });
@@ -176,12 +176,12 @@ test('edits and preserves full names with fit feedback across navigation', async
   await expect(readyProgress).toHaveAttribute('aria-valuenow', '3');
 
   const nav = page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
-  await nav.getByRole('button', { name: 'Galería' }).click();
+  await nav.getByRole('button', { name: 'Personajes' }).click();
   await expect(
     page.getByRole('heading', { level: 4, name: 'José Peña' }),
   ).toBeVisible();
 
-  await nav.getByRole('button', { name: 'Editor' }).click();
+  await nav.getByRole('button', { name: 'Editar' }).click();
   await expect(nameInput).toHaveValue(rawName);
   await expect(mainLabel).toContainText('José Peña');
   await expect(secretLabel).toContainText('José Peña');
@@ -202,7 +202,7 @@ test('jumps through a partial selected list with previous and next', async ({
   await page.getByRole('button', { name: 'Seleccionar a dos' }).click();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
-    .getByRole('button', { name: 'Editor' })
+    .getByRole('button', { name: 'Editar' })
     .click();
 
   const nameInput = page.getByRole('textbox', { name: 'Nombre completo' });
@@ -222,7 +222,7 @@ test('jumps through a partial selected list with previous and next', async ({
     page.getByText('2 de 24 personajes seleccionados'),
   ).toBeVisible();
   await expect(
-    page.getByText('Faltan 22 personajes por seleccionar en la Galería.'),
+    page.getByText('Faltan 22 personajes por seleccionar en Personajes.'),
   ).toBeVisible();
   await expect(page.getByText(/encuadre por confirmar/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Siguiente' })).toBeDisabled();

@@ -29,6 +29,7 @@ import {
 } from '../domain/session';
 import { useSessionStore } from '../session/sessionContext';
 import { ConfirmRemovalDialog } from './ConfirmRemovalDialog';
+import { Icon } from './Icon';
 
 const ACCEPTED_IMAGE_TYPES =
   'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.avif,.gif,.bmp';
@@ -399,13 +400,11 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
             tabIndex={-1}
             ref={headingRef}
           >
-            Galería
+            Personajes
           </h2>
           <p className={styles.panelText}>
-            Añade imágenes JPEG, PNG, WebP, AVIF, GIF o BMP, elige hasta 24
-            personajes y gestiona tu biblioteca. Todo se procesa en este
-            dispositivo y tu sesión solo vive en esta pestaña: si la recargas o
-            cierras, se pierde el trabajo.
+            Añade imágenes JPEG, PNG, WebP, AVIF, GIF o BMP y prepara hasta 24
+            personajes. Todo se procesa en este dispositivo.
           </p>
         </div>
       </div>
@@ -497,14 +496,14 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
             Añadir imágenes
           </h3>
           <p className={styles.sectionText}>
-            Selecciona una o varias imágenes JPEG, PNG, WebP, AVIF, GIF o BMP,
-            arrástralas a esta zona o pégalas con Ctrl+V. Cada imagen nueva
-            ocupa la primera posición libre; las que superen las 24 se quedarán
-            en tu biblioteca sin seleccionar.
+            Elige una o varias imágenes, arrástralas a esta zona o pégalas con
+            Ctrl+V. Cada imagen nueva ocupa la primera posición libre; las que
+            superen las 24 quedan como imágenes extra.
           </p>
         </div>
         <div className={styles.dropzoneActions}>
           <label className={styles.primaryButton}>
+            <Icon name="photo" size={20} />
             Elegir imágenes
             <input
               type="file"
@@ -523,6 +522,7 @@ export function GalleryView({ headingRef }: GalleryViewProps) {
               void handleClipboardPaste();
             }}
           >
+            <Icon name="clipboard" size={20} />
             {isReadingClipboard
               ? 'Leyendo portapapeles…'
               : 'Pegar del portapapeles'}

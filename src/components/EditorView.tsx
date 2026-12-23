@@ -64,8 +64,8 @@ export function EditorView({ headingRef }: EditorViewProps) {
   if (remainingSelection > 0) {
     readinessMessages.push(
       remainingSelection === 1
-        ? 'Falta 1 personaje por seleccionar en la Galería.'
-        : `Faltan ${remainingSelection} personajes por seleccionar en la Galería.`,
+        ? 'Falta 1 personaje por seleccionar en Personajes.'
+        : `Faltan ${remainingSelection} personajes por seleccionar en Personajes.`,
     );
   }
 
@@ -94,7 +94,7 @@ export function EditorView({ headingRef }: EditorViewProps) {
           tabIndex={-1}
           ref={headingRef}
         >
-          Editor
+          Editar
         </h2>
         <p className={styles.panelText}>
           Edita el nombre completo y el encuadre individual de cada personaje.
@@ -153,7 +153,7 @@ export function EditorView({ headingRef }: EditorViewProps) {
             </p>
           ) : (
             <p className={styles.sectionText}>
-              Selecciona un personaje en la Galería para verlo como personaje
+              Selecciona un personaje en Personajes para verlo como personaje
               activo.
             </p>
           )}
@@ -164,7 +164,7 @@ export function EditorView({ headingRef }: EditorViewProps) {
             className={styles.secondaryButton}
             onClick={() => setActiveView('gallery')}
           >
-            Ir a la Galería
+            Ir a Personajes
           </button>
         </div>
       </div>
@@ -277,7 +277,7 @@ export function EditorView({ headingRef }: EditorViewProps) {
           </ul>
         ) : (
           <p className={styles.sectionText}>
-            Selecciona personajes en la Galería para navegar entre ellos.
+            Selecciona personajes en Personajes para navegar entre ellos.
           </p>
         )}
       </div>
@@ -293,7 +293,7 @@ export function EditorView({ headingRef }: EditorViewProps) {
           <p className={styles.sectionText}>
             {selectedEntries.length > 0
               ? 'Elige un personaje en la lista para ajustar su encuadre.'
-              : 'Selecciona un personaje en la Galería para ajustar su encuadre.'}
+              : 'Selecciona un personaje en Personajes para ajustar su encuadre.'}
           </p>
         </div>
       )}

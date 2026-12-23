@@ -136,9 +136,9 @@ test('imports mixed batches and drops, then retains selection across views', asy
   await expect(selectionProgress(page)).toHaveAttribute('aria-valuenow', '3');
   await expect(page.getByText('3 de 24')).toBeVisible();
 
-  await viewNav(page).getByRole('button', { name: 'Editor' }).click();
+  await viewNav(page).getByRole('button', { name: 'Editar' }).click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Editor' }),
+    page.getByRole('heading', { level: 2, name: 'Editar' }),
   ).toBeFocused();
   await expect(
     page.getByText('3 de 24 personajes seleccionados'),
@@ -156,9 +156,9 @@ test('imports mixed batches and drops, then retains selection across views', asy
     page.getByRole('button', { name: 'Descargar calibración PDF' }),
   ).toBeVisible();
 
-  await viewNav(page).getByRole('button', { name: 'Galería' }).click();
+  await viewNav(page).getByRole('button', { name: 'Personajes' }).click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Galería' }),
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
   ).toBeFocused();
   await expect(
     page.getByRole('button', { name: 'Deseleccionar a roja' }),
@@ -514,7 +514,7 @@ test('fills 24 positions with 24 rapid generic pastes without extra clicks', asy
 
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Galería' }),
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
   ).toBeVisible();
   const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
   const prevented = await page.evaluate(

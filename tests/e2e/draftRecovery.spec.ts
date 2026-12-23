@@ -96,7 +96,7 @@ test('autosaves locally, restores after reload and can discard the draft', async
     page.getByText('Importación terminada: 24 añadidas.'),
   ).toBeVisible({ timeout: 30_000 });
 
-  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await navigation(page).getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: 'Posición 1: P01' }).click();
   await page.getByLabel('Nombre completo').fill('José Peña');
   await page.getByLabel('Zoom').focus();
@@ -114,18 +114,12 @@ test('autosaves locally, restores after reload and can discard the draft', async
     .getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' })
     .uncheck();
   await page.getByRole('checkbox', { name: 'Incluir marcas de corte' }).check();
-  await expect(
-    page.getByText('Borrador guardado en este dispositivo.'),
-  ).toBeVisible();
+  await expect(page.getByText('Borrador guardado')).toBeVisible();
 
   await page.reload();
 
-  await expect(
-    page.getByText('Sesión recuperada de este dispositivo.'),
-  ).toBeVisible();
-  await expect(
-    page.getByText('Borrador guardado en este dispositivo.'),
-  ).toBeVisible();
+  await expect(page.getByText('Recuperamos tu borrador')).toBeVisible();
+  await expect(page.getByText('Borrador guardado')).toBeVisible();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Lámina' }),
   ).toBeVisible();
@@ -177,22 +171,22 @@ test('autosaves locally, restores after reload and can discard the draft', async
   await page.getByRole('button', { name: 'Empezar una sesión nueva' }).click();
   await page.getByRole('button', { name: 'Borrar borrador y empezar' }).click();
 
+  await expect(page.getByText('Recuperamos tu borrador')).toHaveCount(0);
+  await expect(page.getByText('Borrador guardado')).toHaveCount(0);
+  await expect(page.getByText('0 de 24')).toBeVisible();
   await expect(
-    page.getByText('Sesión recuperada de este dispositivo.'),
-  ).toHaveCount(0);
-  await expect(page.getByText('0 / 24')).toBeVisible();
-  await expect(
-    page.getByRole('heading', { level: 2, name: 'Galería' }),
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
+  ).toBeFocused();
 
   await page.reload();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Galería' }),
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
   ).toBeVisible();
-  await expect(
-    page.getByText('Sesión recuperada de este dispositivo.'),
-  ).toHaveCount(0);
-  await expect(page.getByText('0 / 24')).toBeVisible();
+  await expect(page.getByText('Recuperamos tu borrador')).toHaveCount(0);
+  await expect(page.getByText('0 de 24')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -213,9 +207,20 @@ test('works in memory with a clear warning when browser draft storage is unavail
       'Este navegador no permite guardar el borrador; si recargas la página se perderá el trabajo.',
     ),
   ).toBeVisible();
+  await expect(page.getByText('No se puede guardar')).toBeVisible();
   await expect(
     page.getByRole('heading', { level: 4, name: 'foto' }),
   ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Guardar proyecto' }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Guardar proyecto' });
+  await expect(saveDialog).toBeVisible();
+  await saveDialog.getByLabel('Nombre del proyecto').fill('Copia local');
+  await saveDialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(saveDialog).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Proyecto', exact: true }),
+  ).toBeFocused();
 });
 
 test('restores generic names and holes across reload without renaming or filling them', async ({
@@ -244,14 +249,12 @@ test('restores generic names and holes across reload without renaming or filling
   await page
     .getByRole('button', { name: 'Deseleccionar a Personaje 2' })
     .click();
-  await expect(
-    page.getByText('Borrador guardado en este dispositivo.'),
-  ).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Borrador guardado')).toBeVisible({
+    timeout: 10_000,
+  });
 
   await page.reload();
-  await expect(
-    page.getByText('Sesión recuperada de este dispositivo.'),
-  ).toBeVisible();
+  await expect(page.getByText('Recuperamos tu borrador')).toBeVisible();
   await expect(
     card('Personaje 1').getByText('Seleccionado · posición 1'),
   ).toBeVisible();

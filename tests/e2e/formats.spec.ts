@@ -368,7 +368,7 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
 
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Galería' }),
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
   ).toBeVisible();
   const origin = new URL(page.url()).origin;
   const png = await createCanvasImage(page, 'image/png', 30, 20, 'solid-blue');
@@ -536,7 +536,7 @@ test('pastes from the clipboard button only when the clipboard contains an image
   });
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Galería' }),
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
   ).toBeVisible();
   const pasteButton = page.getByRole('button', {
     name: 'Pegar del portapapeles',

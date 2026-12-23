@@ -230,17 +230,20 @@ describe('App shell and navigation', () => {
       screen.getByRole('heading', { level: 1, name: 'GuessBoard' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/^Crea tus propias hojas de personajes/i),
+      screen.queryByText(/^Crea tus propias hojas de personajes/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Proyecto' }),
     ).toBeInTheDocument();
 
     const navigation = screen.getByRole('navigation', {
       name: 'Vistas de GuessBoard',
     });
     expect(
-      within(navigation).getByRole('button', { name: 'Galería' }),
-    ).toHaveAttribute('aria-current', 'page');
+      within(navigation).getByRole('button', { name: 'Personajes' }),
+    ).toHaveAttribute('aria-current', 'step');
     expect(
-      within(navigation).getByRole('button', { name: 'Editor' }),
+      within(navigation).getByRole('button', { name: 'Editar' }),
     ).toBeInTheDocument();
     expect(
       within(navigation).getByRole('button', { name: 'Lámina' }),
@@ -249,15 +252,15 @@ describe('App shell and navigation', () => {
       screen.queryByRole('button', { name: 'Descargar calibración PDF' }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(within(navigation).getByRole('button', { name: 'Editor' }));
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Editar' }));
     const editorHeading = screen.getByRole('heading', {
       level: 2,
-      name: 'Editor',
+      name: 'Editar',
     });
     await waitFor(() => expect(editorHeading).toHaveFocus());
     expect(
-      within(navigation).getByRole('button', { name: 'Editor' }),
-    ).toHaveAttribute('aria-current', 'page');
+      within(navigation).getByRole('button', { name: 'Editar' }),
+    ).toHaveAttribute('aria-current', 'step');
 
     fireEvent.click(within(navigation).getByRole('button', { name: 'Lámina' }));
     const sheetHeading = screen.getByRole('heading', {
@@ -270,11 +273,11 @@ describe('App shell and navigation', () => {
     ).toBeVisible();
 
     fireEvent.click(
-      within(navigation).getByRole('button', { name: 'Galería' }),
+      within(navigation).getByRole('button', { name: 'Personajes' }),
     );
     const galleryHeading = screen.getByRole('heading', {
       level: 2,
-      name: 'Galería',
+      name: 'Personajes',
     });
     await waitFor(() => expect(galleryHeading).toHaveFocus());
   });
@@ -937,7 +940,7 @@ describe('Gallery replacement, navigation and removal', () => {
       screen.getByRole('img', { name: 'Miniatura de original' }),
     ).toHaveAttribute('src', 'blob:thumbnail-2');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
     expect(
       await screen.findByText('1 de 24 personajes seleccionados'),
     ).toBeInTheDocument();
@@ -951,7 +954,7 @@ describe('Gallery replacement, navigation and removal', () => {
       screen.getByRole('button', { name: 'Descargar calibración PDF' }),
     ).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
     expect(
       await screen.findByRole('heading', { level: 4, name: 'original' }),
     ).toBeInTheDocument();
@@ -1028,7 +1031,7 @@ describe('Gallery replacement, navigation and removal', () => {
     ]);
     await waitFor(() =>
       expect(
-        screen.getByRole('heading', { level: 2, name: 'Galería' }),
+        screen.getByRole('heading', { level: 2, name: 'Personajes' }),
       ).toHaveFocus(),
     );
   });
@@ -1095,8 +1098,8 @@ describe('Editor framing', () => {
       target: { files: [makeFile(`${name}.jpg`)] },
     });
     await screen.findByRole('heading', { level: 4, name });
-    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
     return harness;
   }
 
@@ -1289,14 +1292,14 @@ describe('Editor framing', () => {
       height: jumpImage?.style.height,
     };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
-    await screen.findByRole('heading', { level: 2, name: 'Galería' });
+    fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
+    await screen.findByRole('heading', { level: 2, name: 'Personajes' });
     expect(
       screen.getByRole('img', { name: 'Miniatura de foto' }),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
 
     expect(screen.getByLabelText('Zoom')).toHaveValue('2');
     expect(screen.getByText('2,0×')).toBeInTheDocument();
@@ -1395,8 +1398,8 @@ describe('Editor names, navigation and readiness', () => {
       await screen.findByRole('heading', { level: 4, name });
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
 
     return harness;
   }
@@ -1479,8 +1482,8 @@ describe('Editor names, navigation and readiness', () => {
       screen.queryByRole('button', { name: 'Confirmar encuadre' }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
-    await screen.findByRole('heading', { level: 2, name: 'Galería' });
+    fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
+    await screen.findByRole('heading', { level: 2, name: 'Personajes' });
     expect(
       screen.getByRole('heading', { level: 4, name: 'José Peña' }),
     ).toBeInTheDocument();
@@ -1488,8 +1491,8 @@ describe('Editor names, navigation and readiness', () => {
       harness.store.getState().images[characters[anaId]!.imageId]!;
     expect(originalImage.fileName).toBe('ana.jpg');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
     expect(getNameInput()).toHaveValue(rawName);
     expect(
       screen.getByRole('group', { name: 'Etiqueta principal' }),
@@ -1582,8 +1585,8 @@ describe('Editor names, navigation and readiness', () => {
       screen.getByRole('button', { name: 'Deseleccionar a dos' }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a dos' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
 
     const list = screen.getByRole('list', { name: 'Personajes seleccionados' });
     expect(within(list).getAllByRole('button')).toHaveLength(2);
@@ -1598,7 +1601,7 @@ describe('Editor names, navigation and readiness', () => {
       screen.getByText(/^2 de 24 personajes seleccionados$/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Faltan 22 personajes por seleccionar en la Galería.'),
+      screen.getByText('Faltan 22 personajes por seleccionar en Personajes.'),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/encuadre por confirmar/),
@@ -1799,8 +1802,8 @@ describe('Sheet preview', () => {
       `${zoomedFraming.secret.x} ${zoomedFraming.secret.y} ${zoomedFraming.secret.width} ${zoomedFraming.secret.height}`,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Galería' }));
-    await screen.findByRole('heading', { level: 2, name: 'Galería' });
+    fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
+    await screen.findByRole('heading', { level: 2, name: 'Personajes' });
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
     await screen.findByRole('heading', { level: 2, name: 'Lámina' });
     expect(getSheetPreview()).toHaveAttribute('data-side', 'red');
@@ -1834,7 +1837,7 @@ describe('Sheet preview', () => {
     }
 
     fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
     fireEvent.change(screen.getByLabelText('Nombre completo'), {
       target: { value: '  José Peña  ' },
     });
@@ -1864,7 +1867,7 @@ describe('Sheet preview', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
     const longName = 'Alejandra Maximiliana de la Fuente';
     fireEvent.change(screen.getByLabelText('Nombre completo'), {
       target: { value: longName },
@@ -2170,7 +2173,7 @@ describe('Sheet rearrangement', () => {
     const [anaId, brunoId] = harness.store.getState().slots as [string, string];
 
     fireEvent.click(screen.getByRole('button', { name: 'Ir al Editor' }));
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
     fireEvent.click(screen.getByRole('button', { name: 'Posición 1: ana' }));
     const rawName = '  José Peña  ';
     fireEvent.change(screen.getByLabelText('Nombre completo'), {
@@ -2204,7 +2207,7 @@ describe('Sheet rearrangement', () => {
       screen.getByRole('button', { name: 'Abrir encuadre de José Peña' }),
     );
 
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
     expect(harness.store.getState().activeCharacterId).toBe(anaId);
     expect(screen.getByLabelText('Nombre completo')).toHaveValue(rawName);
     expect(screen.getByLabelText('Zoom')).toHaveValue('2');
@@ -2267,10 +2270,10 @@ describe('Sheet final export', () => {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Elegir personajes en la Galería',
+        name: 'Añadir personajes',
       }),
     );
-    await screen.findByRole('heading', { level: 2, name: 'Galería' });
+    await screen.findByRole('heading', { level: 2, name: 'Personajes' });
   }, 30_000);
 
   it('links blocked names to the character editor and enables export after fixing them', async () => {
@@ -2290,7 +2293,7 @@ describe('Sheet final export', () => {
       name: `Corregir a ${longName} en el Editor`,
     });
     fireEvent.click(fixButton);
-    await screen.findByRole('heading', { level: 2, name: 'Editor' });
+    await screen.findByRole('heading', { level: 2, name: 'Editar' });
     expect(harness.store.getState().activeCharacterId).toBe(blockedCharacterId);
 
     fireEvent.change(screen.getByLabelText('Nombre completo'), {
@@ -2623,11 +2626,9 @@ describe('Session draft recovery', () => {
     render(<App store={second.store} />);
 
     expect(
-      await screen.findByText('Sesión recuperada de este dispositivo.'),
+      await screen.findByText('Recuperamos tu borrador'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Borrador guardado en este dispositivo.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Borrador guardado')).toBeInTheDocument();
     expect(second.store.getState().characters[characterId]?.name).toBe(
       'José Peña',
     );
@@ -2643,13 +2644,24 @@ describe('Session draft recovery', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Empezar una sesión nueva' }),
     );
+    const newSessionDialog = screen.getByRole('alertdialog', {
+      name: '¿Empezar una lámina nueva?',
+    });
+    expect(newSessionDialog).toBeInTheDocument();
     expect(
-      screen.getByRole('group', { name: 'Confirmar nueva sesión' }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+      within(newSessionDialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+    fireEvent.click(
+      within(newSessionDialog).getByRole('button', { name: 'Cancelar' }),
+    );
     expect(
-      screen.queryByRole('group', { name: 'Confirmar nueva sesión' }),
+      screen.queryByRole('alertdialog', {
+        name: '¿Empezar una lámina nueva?',
+      }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Empezar una sesión nueva' }),
+    ).toHaveFocus();
     expect(storage.snapshot).not.toBeNull();
 
     fireEvent.click(
@@ -2665,9 +2677,9 @@ describe('Session draft recovery', () => {
     expect(second.store.getState().images).toEqual({});
     expect(second.store.getState().sheetTitle).toBe('GuessBoard');
     expect(
-      screen.queryByText('Sesión recuperada de este dispositivo.'),
+      screen.queryByText('Recuperamos tu borrador'),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('0 / 24')).toBeInTheDocument();
+    expect(screen.getByText('0 de 24')).toBeInTheDocument();
     second.store.getState().close();
   }, 30_000);
 
@@ -2694,6 +2706,10 @@ describe('Session draft recovery', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'el almacenamiento del navegador está lleno',
     );
+    expect(screen.getByText('No se pudo guardar')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Guardar proyecto' }),
+    ).toBeInTheDocument();
     const failingImageId =
       harness.store.getState().characters[characterId]?.imageId;
     expect(harness.store.getState().characters[characterId]?.name).toBe('Ana');
@@ -2708,9 +2724,7 @@ describe('Session draft recovery', () => {
     await waitFor(() => {
       expect(harness.store.getState().draftStatus).toBe('saved');
     });
-    expect(
-      await screen.findByText('Borrador guardado en este dispositivo.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Borrador guardado')).toBeInTheDocument();
     expect(storage.snapshot).not.toBeNull();
     harness.store.getState().close();
   }, 30_000);
@@ -2754,6 +2768,10 @@ describe('Session draft recovery', () => {
 
     expect(
       await screen.findByText(/^Este navegador no permite guardar el borrador/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No se puede guardar')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Guardar proyecto' }),
     ).toBeInTheDocument();
     harness.store.getState().close();
   });

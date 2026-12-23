@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import styles from './App.module.css';
+import { Brand } from './components/Brand';
 import { EditorView } from './components/EditorView';
 import { GalleryView } from './components/GalleryView';
-import { ProjectArchivePanel } from './components/ProjectArchivePanel';
+import {
+  ProjectArchivePanel,
+  type ProjectArchiveHandle,
+} from './components/ProjectArchivePanel';
+import { SessionDraftNotices } from './components/SessionDraftNotices';
 import { SessionDraftStatus } from './components/SessionDraftStatus';
 import { SheetView } from './components/SheetView';
-import {
-  MAIN_SLOT_COUNT,
-  getSelectedCount,
-  type ViewId,
-} from './domain/session';
+import type { ViewId } from './domain/session';
 import { SessionProvider } from './session/SessionProvider';
 import { useSessionStore } from './session/sessionContext';
 import { createSessionStore, type SessionStore } from './session/sessionStore';
 
 const VIEW_OPTIONS: readonly { id: ViewId; label: string }[] = [
-  { id: 'gallery', label: 'Galería' },
-  { id: 'editor', label: 'Editor' },
+  { id: 'gallery', label: 'Personajes' },
+  { id: 'editor', label: 'Editar' },
   { id: 'sheet', label: 'Lámina' },
 ];
 
@@ -94,7 +95,6 @@ function SessionShell() {
   const setActiveView = useSessionStore((state) => state.setActiveView);
   const sessionHydrated = useSessionStore((state) => state.sessionHydrated);
   const draftStatus = useSessionStore((state) => state.draftStatus);
-  const slots = useSessionStore((state) => state.slots);
   const hasSessionWork = useSessionStore(
     (state) => Object.keys(state.characters).length > 0,
   );
@@ -108,7 +108,7 @@ function SessionShell() {
     hasInFlightWork || (hasSessionWork && draftStatus !== 'saved');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousViewRef = useRef(activeView);
-  const selectedCount = getSelectedCount(slots);
+  const projectPanelRef = useRef<ProjectArchiveHandle>(null);
 
   useEffect(() => {
     if (previousViewRef.current !== activeView) {
@@ -133,42 +133,33 @@ function SessionShell() {
 
   return (
     <main className={styles.shell}>
-      <div className={styles.appFrame}>
-        <header className={styles.header}>
-          <div>
-            <p className={styles.eyebrow}>Editor de hojas de personajes</p>
-            <h1 className={styles.title}>GuessBoard</h1>
-            <p className={styles.purpose}>
-              Crea tus propias hojas de personajes con fotos, nombres y un
-              diseño listo para imprimir en casa. Todo el trabajo se queda en tu
-              dispositivo.
-            </p>
+      <header className={styles.siteHeader}>
+        <div className={styles.headerInner}>
+          <Brand />
+          <nav className={styles.viewNav} aria-label="Vistas de GuessBoard">
+            {VIEW_OPTIONS.map((view, index) => (
+              <button
+                key={view.id}
+                type="button"
+                className={styles.navButton}
+                aria-current={activeView === view.id ? 'step' : undefined}
+                onClick={() => setActiveView(view.id)}
+              >
+                <span className={styles.navStepNumber} aria-hidden="true">
+                  {index + 1}
+                </span>
+                <span>{view.label}</span>
+              </button>
+            ))}
+          </nav>
+          <div className={styles.headerActions}>
+            <SessionDraftStatus />
+            <ProjectArchivePanel ref={projectPanelRef} />
           </div>
+        </div>
+      </header>
 
-          <div className={styles.summaryCard} aria-label="Resumen de selección">
-            <strong className={styles.summaryValue}>
-              {selectedCount} / {MAIN_SLOT_COUNT}
-            </strong>
-            <span className={styles.summaryLabel}>
-              personajes seleccionados
-            </span>
-          </div>
-        </header>
-
-        <nav className={styles.nav} aria-label="Vistas de GuessBoard">
-          {VIEW_OPTIONS.map((view) => (
-            <button
-              key={view.id}
-              type="button"
-              className={styles.navButton}
-              aria-current={activeView === view.id ? 'page' : undefined}
-              onClick={() => setActiveView(view.id)}
-            >
-              {view.label}
-            </button>
-          ))}
-        </nav>
-
+      <div className={styles.workspace}>
         {!sessionHydrated ? (
           <section className={styles.panel} aria-live="polite">
             <p className={styles.sectionText}>
@@ -177,8 +168,11 @@ function SessionShell() {
           </section>
         ) : (
           <>
-            <SessionDraftStatus />
-            <ProjectArchivePanel />
+            <SessionDraftNotices
+              onRequestSaveProject={() =>
+                projectPanelRef.current?.openSaveDialog()
+              }
+            />
             {activeView === 'gallery' ? (
               <GalleryView headingRef={headingRef} />
             ) : null}

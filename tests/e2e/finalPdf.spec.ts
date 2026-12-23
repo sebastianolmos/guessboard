@@ -400,11 +400,9 @@ test('links incomplete work to fixes and disables final export', async ({
       /Imprime las dos páginas al 100 % \(tamaño real\), sin ajustar a la página\./,
     ),
   ).toBeVisible();
-  await page
-    .getByRole('button', { name: 'Elegir personajes en la Galería' })
-    .click();
+  await page.getByRole('button', { name: 'Añadir personajes' }).click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Galería' }),
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
   ).toBeVisible();
 });
 
@@ -437,7 +435,7 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
       buffer: png,
     })),
   );
-  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await navigation(page).getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: 'Posición 1: P01' }).click();
   await page.getByLabel('Nombre completo').fill('  José Peña  ');
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
@@ -542,7 +540,7 @@ test('renders orientation, image detail, low resolution and zoom-out white margi
     { name: 'fondo.png', mimeType: 'image/png', buffer: zoomOutPng },
   ];
   await importFiles(page, files);
-  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await navigation(page).getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: /Posición \d+: fondo$/ }).click();
   const slider = page.getByLabel('Zoom');
   await slider.focus();

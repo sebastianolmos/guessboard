@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
@@ -118,6 +119,12 @@ function fileInput(): HTMLInputElement {
   ) as HTMLInputElement;
 }
 
+function openProjectMenu(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: 'Proyecto' }));
+
+  return screen.getByRole('menu', { name: 'Proyecto' });
+}
+
 describe('ProjectArchivePanel', () => {
   it('saves a named project and confirms, validates, cancels and replaces when opening', async () => {
     mockedDownloadBlob.mockClear();
@@ -128,10 +135,36 @@ describe('ProjectArchivePanel', () => {
       </SessionProvider>,
     );
 
+    expect(fileInput()).toHaveAttribute('tabindex', '-1');
+
+    const initialMenu = openProjectMenu();
     expect(
-      screen.getByRole('button', { name: 'Guardar proyecto' }),
+      within(initialMenu).getByRole('menuitem', { name: 'Guardar proyecto' }),
     ).toBeDisabled();
-    expect(screen.getByText('guessboard.guessboard')).toBeInTheDocument();
+    expect(
+      within(initialMenu).getByText(
+        'Añade alguna imagen para guardar un proyecto.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(initialMenu).getByText(
+        'Puedes continuar en este navegador. Guarda una copia del proyecto para conservarlo.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(initialMenu).getByRole('menuitem', { name: 'Ayuda' }),
+    );
+    const helpDialog = screen.getByRole('dialog', { name: 'Ayuda' });
+    expect(
+      within(helpDialog).getByText(
+        /El borrador temporal vive en este navegador/,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(within(helpDialog).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Proyecto' })).toHaveFocus(),
+    );
 
     await act(async () => {
       await harness.store.getState().importFiles([makeImportFile('a')]);
@@ -142,18 +175,36 @@ describe('ProjectArchivePanel', () => {
       harness.store.getState().setSheetTitle('Actual');
     });
 
-    fireEvent.change(screen.getByLabelText('Nombre del proyecto'), {
-      target: { value: 'Mi proyecto' },
-    });
-    expect(screen.getByText('Mi proyecto.guessboard')).toBeInTheDocument();
+    const menu = openProjectMenu();
+    fireEvent.click(
+      within(menu).getByRole('menuitem', { name: 'Guardar proyecto' }),
+    );
+    const saveDialog = screen.getByRole('dialog', { name: 'Guardar proyecto' });
+    const nameInput = within(saveDialog).getByLabelText('Nombre del proyecto');
+    expect(nameInput).toHaveValue('guessboard');
+    expect(
+      within(saveDialog).getByText('guessboard.guessboard'),
+    ).toBeInTheDocument();
+    expect(nameInput).toHaveFocus();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar proyecto' }));
+    fireEvent.change(nameInput, { target: { value: 'Mi proyecto' } });
+    expect(
+      within(saveDialog).getByText('Mi proyecto.guessboard'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(saveDialog).getByRole('button', { name: 'Guardar proyecto' }),
+    );
 
     expect(
       await screen.findByText(
         'Proyecto guardado como «Mi proyecto.guessboard».',
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Proyecto' })).toHaveFocus(),
+    );
     expect(mockedDownloadBlob).toHaveBeenCalledTimes(1);
     const [savedBlob, savedFilename] = mockedDownloadBlob.mock.calls[0]!;
     expect(savedFilename).toBe('Mi proyecto.guessboard');
@@ -173,17 +224,25 @@ describe('ProjectArchivePanel', () => {
       target: { files: [new File(['not a zip'], 'roto.guessboard')] },
     });
 
-    const confirmGroup = screen.getByRole('group', {
+    const confirmDialog = screen.getByRole('alertdialog', {
       name: 'Confirmar apertura de proyecto',
     });
-    expect(confirmGroup).toHaveTextContent('roto.guessboard');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(confirmDialog).toHaveTextContent('roto.guessboard');
+    expect(
+      within(confirmDialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+    fireEvent.click(
+      within(confirmDialog).getByRole('button', { name: 'Cancelar' }),
+    );
     expect(
       screen.getByText(
         'Apertura de proyecto cancelada. La sesión actual no ha cambiado.',
       ),
     ).toBeInTheDocument();
     expect(harness.store.getState().images).toBe(beforeInvalidImages);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Proyecto' })).toHaveFocus(),
+    );
 
     fireEvent.change(fileInput(), {
       target: { files: [new File(['not a zip'], 'roto.guessboard')] },
@@ -193,9 +252,15 @@ describe('ProjectArchivePanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /no es un proyecto de GuessBoard válido/i,
     );
+    expect(
+      screen.getByRole('alertdialog', {
+        name: 'Confirmar apertura de proyecto',
+      }),
+    ).toBeInTheDocument();
     expect(harness.store.getState().images).toBe(beforeInvalidImages);
     expect(harness.store.getState().sheetTitle).toBe('Actual');
     expect(harness.revokedUrls).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
 
     const archiveBlob = await createProjectArchive(makeArchiveSource(), 'Otro');
     fireEvent.change(fileInput(), {
@@ -208,7 +273,12 @@ describe('ProjectArchivePanel', () => {
     expect(
       await screen.findByText('Proyecto «Otro» abierto.'),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    openProjectMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Guardar proyecto' }));
     expect(screen.getByLabelText('Nombre del proyecto')).toHaveValue('Otro');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(harness.store.getState().sheetTitle).toBe('Otro proyecto');
     expect(harness.store.getState().activeView).toBe('editor');
     expect(harness.store.getState().characters['character-1']!.name).toBe(
@@ -238,17 +308,21 @@ describe('ProjectArchivePanel', () => {
       await screen.findByText('Proyecto «Otro» abierto.'),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('group', { name: 'Confirmar apertura de proyecto' }),
+      screen.queryByRole('alertdialog', {
+        name: 'Confirmar apertura de proyecto',
+      }),
     ).not.toBeInTheDocument();
     expect(harness.store.getState().characters['character-1']!.name).toBe(
       'Ana',
     );
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('button', { name: 'Guardar proyecto' }),
-      ).toBeEnabled();
-    });
+    const menu = openProjectMenu();
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Guardar proyecto' }),
+    ).toBeEnabled();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Proyecto' })).toHaveFocus();
 
     const incompatibleZip = new JSZip();
     incompatibleZip.file(
@@ -271,6 +345,80 @@ describe('ProjectArchivePanel', () => {
     expect(harness.store.getState().characters['character-1']!.name).toBe(
       'Ana',
     );
+    harness.store.getState().close();
+  });
+
+  it('confirms before starting a new sheet and resets the session on confirmation', async () => {
+    const harness = createHarness();
+    render(
+      <SessionProvider store={harness.store}>
+        <ProjectArchivePanel />
+      </SessionProvider>,
+    );
+
+    await act(async () => {
+      await harness.store.getState().importFiles([makeImportFile('a')]);
+    });
+    expect(Object.keys(harness.store.getState().characters)).toHaveLength(1);
+
+    const menu = openProjectMenu();
+    fireEvent.click(
+      within(menu).getByRole('menuitem', { name: 'Nueva lámina' }),
+    );
+    const confirmDialog = screen.getByRole('alertdialog', {
+      name: '¿Empezar una lámina nueva?',
+    });
+    expect(
+      within(confirmDialog).getByRole('button', { name: 'Cancelar' }),
+    ).toHaveFocus();
+    fireEvent.click(
+      within(confirmDialog).getByRole('button', { name: 'Cancelar' }),
+    );
+    expect(Object.keys(harness.store.getState().characters)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Proyecto' })).toHaveFocus();
+
+    openProjectMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nueva lámina' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    openProjectMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nueva lámina' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Borrar borrador y empezar' }),
+    );
+
+    await waitFor(() => {
+      expect(harness.store.getState().characters).toEqual({});
+    });
+    expect(harness.store.getState().activeView).toBe('gallery');
+    expect(harness.store.getState().slots.filter(Boolean)).toHaveLength(0);
+    harness.store.getState().close();
+  });
+
+  it('supports keyboard menu navigation and closes the menu with Escape', () => {
+    const harness = createHarness();
+    render(
+      <SessionProvider store={harness.store}>
+        <ProjectArchivePanel />
+      </SessionProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Proyecto' });
+
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const menu = screen.getByRole('menu', { name: 'Proyecto' });
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Nueva lámina' }),
+    ).toHaveFocus();
+
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Abrir proyecto' }),
+    ).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'End' });
+    expect(within(menu).getByRole('menuitem', { name: 'Ayuda' })).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
     harness.store.getState().close();
   });
 });

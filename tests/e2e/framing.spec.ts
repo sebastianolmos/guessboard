@@ -80,10 +80,10 @@ test('frames both previews and the navigation thumbnail with immediate persisten
   ).toBeVisible();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
-    .getByRole('button', { name: 'Editor' })
+    .getByRole('button', { name: 'Editar' })
     .click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Editor' }),
+    page.getByRole('heading', { level: 2, name: 'Editar' }),
   ).toBeFocused();
 
   const cropArea = page.getByRole('group', { name: /Área de encuadre/ });
@@ -253,15 +253,15 @@ test('frames both previews and the navigation thumbnail with immediate persisten
   expect(await hasNoHorizontalOverflow(page)).toBe(true);
 
   const nav = page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
-  await nav.getByRole('button', { name: 'Galería' }).click();
+  await nav.getByRole('button', { name: 'Personajes' }).click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Galería' }),
+    page.getByRole('heading', { level: 2, name: 'Personajes' }),
   ).toBeVisible();
   const thumbnail = page.getByRole('img', { name: 'Miniatura de foto' });
   await expect(thumbnail).toBeVisible();
   await expect(thumbnail).toHaveAttribute('src', /^blob:/);
 
-  await nav.getByRole('button', { name: 'Editor' }).click();
+  await nav.getByRole('button', { name: 'Editar' }).click();
   await expect(cropArea).toBeVisible();
   await expect(page.getByText('2,0×', { exact: true })).toBeVisible();
   await expect(
@@ -297,7 +297,7 @@ test('zooms out below unit with a white background across previews, thumbnail an
   ).toBeVisible();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
-    .getByRole('button', { name: 'Editor' })
+    .getByRole('button', { name: 'Editar' })
     .click();
 
   const slider = page.getByLabel('Zoom');
@@ -434,7 +434,7 @@ test('warns about low resolution without a confirmation step', async ({
   ).toBeVisible();
   await page
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
-    .getByRole('button', { name: 'Editor' })
+    .getByRole('button', { name: 'Editar' })
     .click();
 
   await expect(

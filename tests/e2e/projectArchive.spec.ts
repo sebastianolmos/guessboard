@@ -96,7 +96,7 @@ test('saves and reopens a named local project with all session state and draft s
     page.getByText('Importación terminada: 25 añadidas.'),
   ).toBeVisible({ timeout: 30_000 });
 
-  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await navigation(page).getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: 'Posición 1: P01' }).click();
   await page.getByLabel('Nombre completo').fill('José Peña');
   await page.getByLabel('Zoom').focus();
@@ -118,14 +118,35 @@ test('saves and reopens a named local project with all session state and draft s
   const pdfBefore = await downloadSheetPdf(page);
   expect((await PDFDocument.load(pdfBefore)).getPageCount()).toBe(2);
 
-  await page.getByLabel('Nombre del proyecto').fill('Animales de José');
+  const projectTrigger = page.getByRole('button', {
+    name: 'Proyecto',
+    exact: true,
+  });
+  await projectTrigger.click();
+  const projectMenu = page.getByRole('menu', { name: 'Proyecto' });
+  await expect(
+    projectMenu.getByRole('menuitem', { name: 'Nueva lámina' }),
+  ).toBeVisible();
+  await expect(
+    projectMenu.getByRole('menuitem', { name: 'Abrir proyecto' }),
+  ).toBeVisible();
+  await expect(
+    projectMenu.getByRole('menuitem', { name: 'Ayuda' }),
+  ).toBeVisible();
+  await projectMenu.getByRole('menuitem', { name: 'Guardar proyecto' }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Guardar proyecto' });
+  const projectNameInput = saveDialog.getByLabel('Nombre del proyecto');
+  await expect(projectNameInput).toHaveValue('guessboard');
+  await projectNameInput.fill('Animales de José');
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Guardar proyecto' }).click();
+  await saveDialog.getByRole('button', { name: 'Guardar proyecto' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('Animales de José.guessboard');
   await expect(
     page.getByText('Proyecto guardado como «Animales de José.guessboard».'),
   ).toBeVisible();
+  await expect(saveDialog).toHaveCount(0);
+  await expect(projectTrigger).toBeFocused();
   const archivePath = await download.path();
   expect(archivePath).not.toBeNull();
   const archiveBytes = await readFile(archivePath!);
@@ -190,17 +211,21 @@ test('saves and reopens a named local project with all session state and draft s
     buffer: archiveBytes,
   };
   await projectInput.setInputFiles(projectFile);
-  const confirmGroup = page.getByRole('group', {
+  const confirmDialog = page.getByRole('alertdialog', {
     name: 'Confirmar apertura de proyecto',
   });
-  await expect(confirmGroup).toBeVisible();
-  await expect(confirmGroup).toContainText('Animales de José.guessboard');
-  await confirmGroup.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(confirmDialog).toBeVisible();
+  await expect(confirmDialog).toContainText('Animales de José.guessboard');
+  await expect(
+    confirmDialog.getByRole('button', { name: 'Cancelar' }),
+  ).toBeFocused();
+  await confirmDialog.getByRole('button', { name: 'Cancelar' }).click();
   await expect(
     page.getByText(
       'Apertura de proyecto cancelada. La sesión actual no ha cambiado.',
     ),
   ).toBeVisible();
+  await expect(projectTrigger).toBeFocused();
   await expect(page.getByLabel('Título de la lámina')).toHaveValue('Temporal');
 
   await projectInput.setInputFiles(projectFile);
@@ -208,9 +233,22 @@ test('saves and reopens a named local project with all session state and draft s
   await expect(
     page.getByText('Proyecto «Animales de José» abierto.'),
   ).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByLabel('Nombre del proyecto')).toHaveValue(
-    'Animales de José',
-  );
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Lámina' }),
+  ).toBeFocused();
+  await projectTrigger.click();
+  await page
+    .getByRole('menu', { name: 'Proyecto' })
+    .getByRole('menuitem', { name: 'Guardar proyecto' })
+    .click();
+  const reopenedSaveDialog = page.getByRole('dialog', {
+    name: 'Guardar proyecto',
+  });
+  await expect(
+    reopenedSaveDialog.getByLabel('Nombre del proyecto'),
+  ).toHaveValue('Animales de José');
+  await reopenedSaveDialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(projectTrigger).toBeFocused();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Lámina' }),
   ).toBeVisible();
@@ -247,7 +285,7 @@ test('saves and reopens a named local project with all session state and draft s
     ),
   );
 
-  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await navigation(page).getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: 'Posición 2: José Peña' }).click();
   await expect(page.getByLabel('Nombre completo')).toHaveValue('José Peña');
   await expect(page.getByLabel('Zoom')).toHaveValue('1.2');
@@ -256,14 +294,12 @@ test('saves and reopens a named local project with all session state and draft s
   const pdfAfter = await downloadSheetPdf(page);
   expect((await PDFDocument.load(pdfAfter)).getPageCount()).toBe(2);
 
-  await expect(
-    page.getByText('Borrador guardado en este dispositivo.'),
-  ).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Borrador guardado')).toBeVisible({
+    timeout: 10_000,
+  });
 
   await page.reload();
-  await expect(
-    page.getByText('Sesión recuperada de este dispositivo.'),
-  ).toBeVisible();
+  await expect(page.getByText('Recuperamos tu borrador')).toBeVisible();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Lámina' }),
   ).toBeVisible();
@@ -284,7 +320,7 @@ test('saves and reopens a named local project with all session state and draft s
       .locator('[data-role="label-text"]'),
   ).toHaveText('José Peña');
 
-  await navigation(page).getByRole('button', { name: 'Galería' }).click();
+  await navigation(page).getByRole('button', { name: 'Personajes' }).click();
   await expect(
     page.getByRole('button', { name: 'Seleccionar a P25' }),
   ).toBeVisible();
@@ -315,6 +351,29 @@ test('rejects malformed, incompatible and oversized project files without losing
   );
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
   await page.getByLabel('Título de la lámina').fill('Trabajo actual');
+
+  const projectTrigger = page.getByRole('button', {
+    name: 'Proyecto',
+    exact: true,
+  });
+  await projectTrigger.click();
+  await page
+    .getByRole('menu', { name: 'Proyecto' })
+    .getByRole('menuitem', { name: 'Nueva lámina' })
+    .click();
+  const newSheetDialog = page.getByRole('alertdialog', {
+    name: '¿Empezar una lámina nueva?',
+  });
+  await expect(newSheetDialog).toBeVisible();
+  await expect(
+    newSheetDialog.getByRole('button', { name: 'Cancelar' }),
+  ).toBeFocused();
+  await newSheetDialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(projectTrigger).toBeFocused();
+  await expect(page.getByLabel('Título de la lámina')).toHaveValue(
+    'Trabajo actual',
+  );
+  await expect(page.getByText('1 de 24')).toBeVisible();
 
   const projectInput = page.getByLabel('Elegir archivo de proyecto');
   const invalidFiles = [
@@ -348,19 +407,29 @@ test('rejects malformed, incompatible and oversized project files without losing
       mimeType: 'application/zip',
       buffer: invalidFile.buffer,
     });
-    await expect(
-      page.getByRole('group', { name: 'Confirmar apertura de proyecto' }),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Abrir y reemplazar' }).click();
-    await expect(page.getByRole('alert')).toHaveText(invalidFile.message);
+    const invalidDialog = page.getByRole('alertdialog', {
+      name: 'Confirmar apertura de proyecto',
+    });
+    await expect(invalidDialog).toBeVisible();
+    await invalidDialog
+      .getByRole('button', { name: 'Abrir y reemplazar' })
+      .click();
+    await expect(invalidDialog.getByRole('alert')).toHaveText(
+      invalidFile.message,
+    );
     await expect(page.getByLabel('Título de la lámina')).toHaveValue(
       'Trabajo actual',
     );
-    await expect(page.getByText('1 / 24')).toBeVisible();
+    await expect(page.getByText('1 de 24')).toBeVisible();
     await expect(
       page.getByRole('heading', { level: 2, name: 'Lámina' }),
     ).toBeVisible();
   }
 
+  await page
+    .getByRole('alertdialog', { name: 'Confirmar apertura de proyecto' })
+    .getByRole('button', { name: 'Cancelar' })
+    .click();
+  await expect(projectTrigger).toBeFocused();
   expect(errors).toEqual([]);
 });

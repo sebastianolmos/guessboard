@@ -405,7 +405,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
             className={styles.secondaryButton}
             onClick={() => setActiveView('gallery')}
           >
-            Ir a la Galería
+            Ir a Personajes
           </button>
         </div>
       </div>
@@ -457,7 +457,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
                     className={styles.secondaryButton}
                     onClick={() => setActiveView('gallery')}
                   >
-                    Elegir personajes en la Galería
+                    Añadir personajes
                   </button>
                 </li>
               ) : null}

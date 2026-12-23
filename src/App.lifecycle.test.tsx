@@ -72,9 +72,9 @@ describe('App store lifecycle', () => {
     );
     await screen.findByRole('heading', { level: 4, name: 'foto' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'Editor' }),
+      await screen.findByRole('heading', { level: 2, name: 'Editar' }),
     ).toBeInTheDocument();
   });
 });

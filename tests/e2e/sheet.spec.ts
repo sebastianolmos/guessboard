@@ -180,7 +180,7 @@ test('renders both sheet sides and reflects name and framing edits', async ({
   ).toEqual(RED_SECRET_ORDER);
   await expect(sheet.locator('[data-role="cell-image"]')).toHaveCount(6);
 
-  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await navigation(page).getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: /^Posición 1:/ }).click();
   const nameInput = page.getByRole('textbox', { name: 'Nombre completo' });
   await nameInput.fill('  José Peña  ');
@@ -230,7 +230,7 @@ test('renders both sheet sides and reflects name and framing edits', async ({
   expect(zoomedBlueSecretViewBox).not.toBe(initialSecretViewBox);
 
   const longName = 'Alejandra Maximiliana de la Fuente';
-  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await navigation(page).getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: /^Posición 1:/ }).click();
   await nameInput.fill(longName);
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
