@@ -47,6 +47,9 @@ export function SheetView({ headingRef }: SheetViewProps) {
   const setActiveCharacter = useSessionStore(
     (state) => state.setActiveCharacter,
   );
+  const openCharacterInEditor = useSessionStore(
+    (state) => state.openCharacterInEditor,
+  );
   const swapSlots = useSessionStore((state) => state.swapSlots);
   const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
   const [arrangementNotice, setArrangementNotice] = useState(
@@ -159,8 +162,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
   }
 
   function openEditorForCharacter(characterId: string) {
-    setActiveCharacter(characterId);
-    setActiveView('editor');
+    openCharacterInEditor(characterId, 'name');
   }
 
   function handleToggleSide() {

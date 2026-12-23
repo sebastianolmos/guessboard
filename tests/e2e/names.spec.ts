@@ -107,31 +107,36 @@ test('edits and preserves full names with fit feedback across navigation', async
     name: 'Etiqueta secreta',
     exact: true,
   });
-  const readyProgress = page.getByRole('progressbar', {
-    name: 'Personajes listos',
-  });
   const selectedList = page.getByRole('list', {
     name: 'Personajes seleccionados',
   });
 
   await expect(selectedList.getByRole('button')).toHaveCount(3);
   await expect(nameInput).toHaveValue('carla');
-  await expect(readyProgress).toHaveAttribute('aria-valuenow', '3');
-  await expect(page.getByText('3 de 24 listos')).toBeVisible();
+  await expect(page.getByText('Personaje 3 de 24')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Posición 3: carla' }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(
     page.getByRole('button', { name: 'Confirmar encuadre' }),
   ).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText('Tablero', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Tarjeta secreta', { exact: true }),
+  ).toBeVisible();
   await nameInput.focus();
   await expect(nameInput).toBeFocused();
   const describedBy = await nameInput.getAttribute('aria-describedby');
   expect(describedBy).toBeTruthy();
   await expect(page.locator(`#${describedBy}`)).toContainText(
-    'Ajuste de las etiquetas',
+    'Se usa en Tablero y Tarjeta secreta.',
   );
 
   await page.getByRole('button', { name: 'Posición 1: ana' }).click();
   await expect(nameInput).toHaveValue('ana');
+  await expect(page.getByText('Personaje 1 de 24')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Anterior' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
 
@@ -140,26 +145,21 @@ test('edits and preserves full names with fit feedback across navigation', async
   await expect(nameInput).toHaveValue(rawName);
   await expect(mainLabel).toContainText('José Peña');
   await expect(secretLabel).toContainText('José Peña');
-  await expect(page.getByText(/^Etiqueta principal: cabe/)).toBeVisible();
-  await expect(page.getByText(/^Etiqueta secreta: cabe/)).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: 'Encuadre de José Peña' }),
-  ).toBeVisible();
-
-  await expect(readyProgress).toHaveAttribute('aria-valuenow', '3');
-  await expect(page.getByText('3 de 24 listos')).toBeVisible();
+    page.getByRole('button', { name: 'Posición 1: José Peña' }),
+  ).toHaveAttribute('aria-pressed', 'true');
 
   const nextButton = page.getByRole('button', { name: 'Siguiente' });
   const previousButton = page.getByRole('button', { name: 'Anterior' });
   await nextButton.click();
   await expect(nextButton).toBeFocused();
   await expect(nameInput).toHaveValue('bruno');
-  await expect(
-    page.getByRole('heading', { name: 'Encuadre de bruno' }),
-  ).toBeVisible();
+  await expect(page.getByText('Personaje 2 de 24')).toBeVisible();
   await previousButton.click();
   await expect(nameInput).toHaveValue(rawName);
   await expect(mainLabel).toContainText('José Peña');
+  await expect(page.getByText('Personaje 1 de 24')).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Posición 3: carla' }).click();
@@ -173,26 +173,37 @@ test('edits and preserves full names with fit feedback across navigation', async
   await expect(mainLabel).toContainText('No cabe en la etiqueta');
   await expect(secretLabel).toContainText('No cabe en la etiqueta');
   await expect(mainLabel).not.toContainText(longName);
-  await expect(
-    page.getByText(/^Etiqueta principal: No cabe en la etiqueta principal/),
-  ).toBeVisible();
-  await expect(readyProgress).toHaveAttribute('aria-valuenow', '2');
-  await expect(
-    page.getByText('Hay 1 nombre por corregir en las etiquetas.'),
-  ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText(
+    'El nombre es muy largo. Prueba uno más corto.',
+  );
+  await expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+  const issueThumbnail = page.getByRole('button', {
+    name: `Posición 1: ${longName} (nombre por corregir)`,
+  });
+  await expect(issueThumbnail).toBeVisible();
+  await expect(issueThumbnail).toHaveAttribute('aria-pressed', 'true');
+  await expect(issueThumbnail.locator('svg')).toHaveCount(1);
 
   await nameInput.fill('   ');
   await expect(mainLabel).toContainText('Nombre vacío');
   await expect(secretLabel).toContainText('Nombre vacío');
+  await expect(page.getByRole('alert')).toHaveText('Escribe un nombre.');
 
   await nameInput.fill('Ana 😀');
   await expect(mainLabel).toContainText('Caracteres no imprimibles');
   await expect(secretLabel).toContainText('Caracteres no imprimibles');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Este símbolo no se puede imprimir: 😀. Prueba otro.',
+  );
 
   await nameInput.fill(rawName);
   await expect(mainLabel).toContainText('José Peña');
   await expect(secretLabel).toContainText('José Peña');
-  await expect(readyProgress).toHaveAttribute('aria-valuenow', '3');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(nameInput).toHaveAttribute('aria-invalid', 'false');
+  await expect(
+    page.getByRole('button', { name: 'Posición 1: José Peña' }),
+  ).toBeVisible();
 
   const nav = page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
   await nav.getByRole('button', { name: 'Personajes' }).click();
@@ -211,7 +222,67 @@ test('edits and preserves full names with fit feedback across navigation', async
 
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await hasNoHorizontalOverflow(page)).toBe(true);
+  const mobileOrder = await page.evaluate(() => {
+    const nameField = document.querySelector(
+      'input[aria-label="Nombre completo"]',
+    );
+    const cropArea = document.querySelector('[aria-label^="Área de encuadre"]');
+    const nameRect = nameField?.getBoundingClientRect();
+    const cropRect = cropArea?.getBoundingClientRect();
+
+    if (!nameRect || !cropRect) {
+      throw new Error('Editor controls missing.');
+    }
+
+    return {
+      nameTop: nameRect.top,
+      cropTop: cropRect.top,
+      viewportHeight: window.innerHeight,
+    };
+  });
+  expect(mobileOrder.nameTop).toBeLessThan(mobileOrder.cropTop);
+  expect(mobileOrder.cropTop).toBeLessThan(mobileOrder.viewportHeight);
   expect(errors).toEqual([]);
+});
+
+test('opens a blocked character in the editor with the name field focused', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await importImages(page, ['foto']);
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Editar' })
+    .click();
+  const longName = 'Alejandra Maximiliana de la Fuente';
+  await page.getByLabel('Nombre completo').fill(longName);
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Lámina' })
+    .click();
+  await page.getByRole('button', { name: 'Lado rojo' }).click();
+  await page
+    .getByRole('button', { name: `Corregir a ${longName} en el Editor` })
+    .click();
+
+  const nameInput = page.getByRole('textbox', { name: 'Nombre completo' });
+  await expect(nameInput).toBeVisible();
+  await expect(nameInput).toBeFocused();
+  await expect(nameInput).toHaveValue(longName);
+  await expect(page.getByText('Personaje 1 de 24')).toBeVisible();
+  await expect(
+    page.getByRole('button', {
+      name: `Posición 1: ${longName} (nombre por corregir)`,
+    }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  const inputBox = await nameInput.boundingBox();
+  const viewport = page.viewportSize();
+  expect(inputBox).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(inputBox!.y).toBeGreaterThanOrEqual(0);
+  expect(inputBox!.y + inputBox!.height).toBeLessThanOrEqual(
+    viewport!.height + 0.5,
+  );
 });
 
 test('renames card names inline with keyboard, blur, Escape, validation and preserved text paste', async ({
@@ -389,20 +460,19 @@ test('jumps through a partial selected list with previous and next', async ({
     0,
   );
   await expect(nameInput).toHaveValue('dos');
+  await expect(page.getByText('Personaje 2 de 24')).toBeVisible();
   await expect(
-    page.getByRole('progressbar', { name: 'Personajes listos' }),
-  ).toHaveAttribute('aria-valuetext', '2 de 24 personajes listos');
-  await expect(
-    page.getByText('2 de 24 personajes seleccionados'),
-  ).toBeVisible();
-  await expect(
-    page.getByText('Faltan 22 personajes por seleccionar en Personajes.'),
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Posición 2: dos' }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText(/encuadre por confirmar/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Anterior' }).click();
   await expect(nameInput).toHaveValue('uno');
+  await expect(page.getByText('Personaje 1 de 24')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Posición 1: uno' }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Anterior' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
 

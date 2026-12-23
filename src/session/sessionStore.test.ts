@@ -921,6 +921,51 @@ describe('session store names and navigation', () => {
     expect(harness.store.getState().activeCharacterId).toBe(secondId);
     expect(harness.store.getState().slots).toBe(slotsBefore);
   });
+
+  it('requests editor field focus by character and clears it on navigation', async () => {
+    const harness = createHarness();
+    await harness.store
+      .getState()
+      .importFiles([makeFile('uno.jpg'), makeFile('dos.jpg')]);
+    const [firstId, secondId] = Object.keys(
+      harness.store.getState().characters,
+    );
+
+    harness.store.getState().openCharacterInEditor(secondId!, 'name');
+    expect(harness.store.getState().activeView).toBe('editor');
+    expect(harness.store.getState().activeCharacterId).toBe(secondId);
+    expect(harness.store.getState().editorFocusRequest).toEqual({
+      characterId: secondId,
+      field: 'name',
+    });
+
+    harness.store.getState().clearEditorFocusRequest();
+    expect(harness.store.getState().editorFocusRequest).toBeNull();
+
+    harness.store.getState().openCharacterInEditor(firstId!, 'name');
+    harness.store.getState().setActiveView('gallery');
+    expect(harness.store.getState().activeView).toBe('gallery');
+    expect(harness.store.getState().editorFocusRequest).toBeNull();
+
+    harness.store.getState().openCharacterInEditor(firstId!, 'name');
+    harness.store.getState().setActiveCharacter(secondId!);
+    expect(harness.store.getState().activeCharacterId).toBe(secondId);
+    expect(harness.store.getState().editorFocusRequest).toBeNull();
+
+    harness.store.getState().openCharacterInEditor(secondId!, 'name');
+    harness.store.getState().openCharacterInEditor(secondId!);
+    expect(harness.store.getState().editorFocusRequest).toBeNull();
+    expect(harness.store.getState().activeView).toBe('editor');
+
+    const snapshot = harness.store.getState();
+    harness.store.getState().openCharacterInEditor('missing', 'name');
+    expect(harness.store.getState().activeCharacterId).toBe(
+      snapshot.activeCharacterId,
+    );
+    expect(harness.store.getState().editorFocusRequest).toBe(
+      snapshot.editorFocusRequest,
+    );
+  });
 });
 
 describe('session store replacement', () => {

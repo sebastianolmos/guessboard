@@ -94,6 +94,9 @@ function SessionShell() {
   const activeView = useSessionStore((state) => state.activeView);
   const setActiveView = useSessionStore((state) => state.setActiveView);
   const sessionHydrated = useSessionStore((state) => state.sessionHydrated);
+  const hasEditorFocusRequest = useSessionStore(
+    (state) => state.editorFocusRequest !== null,
+  );
   const draftStatus = useSessionStore((state) => state.draftStatus);
   const hasSessionWork = useSessionStore(
     (state) => Object.keys(state.characters).length > 0,
@@ -112,10 +115,15 @@ function SessionShell() {
 
   useEffect(() => {
     if (previousViewRef.current !== activeView) {
+      const focusHandledByEditor =
+        activeView === 'editor' && hasEditorFocusRequest;
       previousViewRef.current = activeView;
-      headingRef.current?.focus();
+
+      if (!focusHandledByEditor) {
+        headingRef.current?.focus();
+      }
     }
-  }, [activeView]);
+  }, [activeView, hasEditorFocusRequest]);
 
   useEffect(() => {
     if (!shouldWarnBeforeUnload) {
@@ -159,7 +167,11 @@ function SessionShell() {
         </div>
       </header>
 
-      <div className={styles.workspace}>
+      <div
+        className={`${styles.workspace} ${
+          activeView === 'editor' ? styles.workspaceEditor : ''
+        }`}
+      >
         {!sessionHydrated ? (
           <section className={styles.panel} aria-live="polite">
             <p className={styles.sectionText}>

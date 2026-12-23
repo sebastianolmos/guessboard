@@ -67,6 +67,12 @@ import { GUESSBOARD_TEMPLATE, type SheetSide } from '../domain/template';
 
 export const DECODE_CONCURRENCY = 3;
 export type DraftStatus = 'unavailable' | 'idle' | 'saving' | 'saved' | 'error';
+export type EditorFocusField = 'name';
+
+export interface EditorFocusRequest {
+  characterId: string;
+  field: EditorFocusField;
+}
 
 interface DecodePool {
   run: <T>(task: () => Promise<T>) => Promise<T>;
@@ -166,6 +172,7 @@ export interface SessionState {
   slots: (string | null)[];
   activeView: ViewId;
   activeCharacterId: string | null;
+  editorFocusRequest: EditorFocusRequest | null;
   visibleSide: SheetSide;
   includeCutMarks: boolean;
   includeTitleBar: boolean;
@@ -214,6 +221,11 @@ export interface SessionState {
   resetCharacterFraming: (characterId: string) => void;
   setCharacterName: (characterId: string, name: string) => void;
   setActiveCharacter: (characterId: string) => void;
+  openCharacterInEditor: (
+    characterId: string,
+    focusField?: EditorFocusField,
+  ) => void;
+  clearEditorFocusRequest: () => void;
   close: () => void;
 }
 
@@ -930,6 +942,7 @@ export function createSessionStore(
           slots: [...snapshot.slots],
           activeView: snapshot.activeView,
           activeCharacterId: snapshot.activeCharacterId,
+          editorFocusRequest: null,
           visibleSide: snapshot.visibleSide,
           includeCutMarks: snapshot.includeCutMarks,
           includeTitleBar: snapshot.includeTitleBar,
@@ -1011,6 +1024,7 @@ export function createSessionStore(
         slots: createMainSlots(),
         activeView: 'gallery',
         activeCharacterId: null,
+        editorFocusRequest: null,
         visibleSide: 'blue',
         includeCutMarks: false,
         includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
@@ -1051,6 +1065,7 @@ export function createSessionStore(
       slots: createMainSlots(),
       activeView: 'gallery',
       activeCharacterId: null,
+      editorFocusRequest: null,
       visibleSide: 'blue',
       includeCutMarks: false,
       includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
@@ -1067,7 +1082,7 @@ export function createSessionStore(
       draftError: null,
 
       setActiveView(view) {
-        set({ activeView: view });
+        set({ activeView: view, editorFocusRequest: null });
       },
 
       setVisibleSide(side) {
@@ -1349,6 +1364,7 @@ export function createSessionStore(
           slots: [...manifest.slots],
           activeView: manifest.activeView,
           activeCharacterId: manifest.activeCharacterId,
+          editorFocusRequest: null,
           visibleSide: manifest.visibleSide,
           includeCutMarks: manifest.includeCutMarks,
           includeTitleBar: manifest.includeTitleBar,
@@ -1800,7 +1816,31 @@ export function createSessionStore(
           return;
         }
 
-        set({ activeCharacterId: characterId });
+        set({ activeCharacterId: characterId, editorFocusRequest: null });
+      },
+
+      openCharacterInEditor(characterId, focusField) {
+        const current = get();
+
+        if (!current.characters[characterId]) {
+          return;
+        }
+
+        set({
+          activeView: 'editor',
+          activeCharacterId: characterId,
+          editorFocusRequest: focusField
+            ? { characterId, field: focusField }
+            : null,
+        });
+      },
+
+      clearEditorFocusRequest() {
+        if (!get().editorFocusRequest) {
+          return;
+        }
+
+        set({ editorFocusRequest: null });
       },
 
       close() {
@@ -1825,6 +1865,7 @@ export function createSessionStore(
           slots: createMainSlots(),
           activeView: 'gallery',
           activeCharacterId: null,
+          editorFocusRequest: null,
           visibleSide: 'blue',
           includeCutMarks: false,
           includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,

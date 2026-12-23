@@ -36,7 +36,6 @@ export function CropPreview({
 
   return (
     <figure className={styles.previewCard}>
-      <figcaption className={styles.previewLabel}>{label}</figcaption>
       <div className={styles.previewFrame} style={{ aspectRatio: aspect }}>
         <img
           className={styles.previewImage}
@@ -70,6 +69,7 @@ export function CropPreview({
           )}
         </div>
       ) : null}
+      <figcaption className={styles.previewLabel}>{label}</figcaption>
     </figure>
   );
 }

@@ -324,10 +324,11 @@ test('imports mixed batches and drops, then retains state across views', async (
   await expect(
     page.getByRole('heading', { level: 2, name: 'Editar' }),
   ).toBeFocused();
+  await expect(page.getByText('Personaje 3 de 24')).toBeVisible();
   await expect(
-    page.getByText('3 de 24 personajes seleccionados'),
-  ).toBeVisible();
-  await expect(page.getByText(/Personaje activo:/)).toContainText('soltada');
+    page.getByRole('button', { name: 'Posición 3: soltada' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Personaje activo:')).toHaveCount(0);
 
   await viewNav(page).getByRole('button', { name: 'Lámina' }).click();
   await expect(

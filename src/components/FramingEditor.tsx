@@ -34,12 +34,15 @@ import {
   useSessionStore,
 } from '../session/sessionContext';
 import { CropPreview } from './CropPreview';
+import { Icon } from './Icon';
 import { NameEditor } from './NameEditor';
 
 interface FramingEditorProps {
   character: CharacterRecord;
   image: ImageRecord;
 }
+
+const CROPPER_DISPLAY_HEIGHT = 244;
 
 function formatZoom(zoom: number): string {
   return zoom.toFixed(1).replace('.', ',');
@@ -147,18 +150,21 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
     }
   }
 
-  const qualityWarnings: string[] = [];
+  const qualityDetails: string[] = [];
+  const affectedViews: string[] = [];
 
   if (framing.quality.main.lowResolution) {
     const { available, required } = framing.quality.main;
-    qualityWarnings.push(
+    affectedViews.push('Tablero');
+    qualityDetails.push(
       `Vista principal: la zona de recorte ofrece ${Math.floor(available.width)} × ${Math.floor(available.height)} px; se recomiendan ${required.width} × ${required.height} px a ${TARGET_DPI} DPI.`,
     );
   }
 
   if (framing.quality.secret.lowResolution) {
     const { available, required } = framing.quality.secret;
-    qualityWarnings.push(
+    affectedViews.push('Tarjeta secreta');
+    qualityDetails.push(
       `Vista secreta: la zona de recorte ofrece ${Math.floor(available.width)} × ${Math.floor(available.height)} px; se recomiendan ${required.width} × ${required.height} px a ${TARGET_DPI} DPI.`,
     );
   }
@@ -170,152 +176,162 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
 
   return (
     <div className={styles.framingEditor}>
-      <div className={styles.framingPanel}>
-        <h3 className={styles.sectionTitle}>Encuadre de {displayName}</h3>
-        <p className={styles.sectionText}>
-          Escribe el nombre completo y ajusta la zona visible para las dos
-          formas de la lámina. El encuadre inicial ya es válido y cada cambio se
-          guarda al instante; el original no se modifica.
-        </p>
+      <section className={styles.framingPanel} aria-label="Ajustar imagen">
+        <div className={styles.framingImageGroup}>
+          <div className={styles.framingHeader}>
+            <h3 className={styles.sectionTitle}>Ajustar imagen</h3>
+            <p className={styles.framingDragHint}>
+              Arrastra la imagen para moverla.
+            </p>
+          </div>
 
+          <div className={styles.cropperShell} onKeyDown={handleCropperKeyDown}>
+            <div
+              className={styles.cropperFrame}
+              style={{
+                aspectRatio: framing.aspect,
+                width: `min(100%, ${Math.round(
+                  CROPPER_DISPLAY_HEIGHT * framing.aspect,
+                )}px)`,
+              }}
+            >
+              <Cropper
+                key={`${character.id}:${image.id}`}
+                image={image.thumbnailUrl}
+                crop={cropOffset}
+                zoom={framing.zoom}
+                aspect={framing.aspect}
+                minZoom={MIN_ZOOM}
+                maxZoom={MAX_ZOOM}
+                cropShape="rect"
+                objectFit="cover"
+                restrictPosition
+                zoomWithScroll
+                keyboardStep={10}
+                showGrid
+                onCropChange={handleCropChange}
+                onZoomChange={handleZoomChange}
+                setMediaSize={handleMediaSizeChange}
+                classes={{ containerClassName: styles.cropperContainer }}
+                cropperProps={{
+                  role: 'group',
+                  'aria-label': `Área de encuadre de ${displayName}. Arrastra o usa las flechas para mover la imagen.`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className={styles.framingControls}>
+            <div className={styles.zoomControls}>
+              <button
+                type="button"
+                className={`${styles.secondaryButton} ${styles.zoomStepButton}`}
+                aria-label="Alejar"
+                disabled={framing.zoom <= MIN_ZOOM}
+                onClick={() => applyZoom(framing.zoom - ZOOM_STEP)}
+              >
+                −
+              </button>
+              <div className={styles.zoomSliderGroup}>
+                <label htmlFor={zoomInputId} className={styles.visuallyHidden}>
+                  Zoom
+                </label>
+                <input
+                  id={zoomInputId}
+                  type="range"
+                  className={styles.zoomSlider}
+                  min={MIN_ZOOM}
+                  max={MAX_ZOOM}
+                  step={ZOOM_STEP}
+                  value={framing.zoom}
+                  aria-valuetext={`${formatZoom(framing.zoom)} por uno`}
+                  onChange={(event) =>
+                    applyZoom(Number(event.currentTarget.value))
+                  }
+                />
+                <span className={styles.zoomValue} aria-live="polite">
+                  {formatZoom(framing.zoom)}×
+                </span>
+              </div>
+              <button
+                type="button"
+                className={`${styles.secondaryButton} ${styles.zoomStepButton}`}
+                aria-label="Acercar"
+                disabled={framing.zoom >= MAX_ZOOM}
+                onClick={() => applyZoom(framing.zoom + ZOOM_STEP)}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className={`${styles.secondaryButton} ${styles.resetFramingButton}`}
+                aria-label="Restablecer encuadre"
+                disabled={defaultFraming}
+                onClick={() => resetCharacterFraming(character.id)}
+              >
+                <Icon name="retry" size={16} />
+                <span>Restablecer</span>
+              </button>
+            </div>
+
+            <p className={styles.cropperHint}>
+              Arrastra o usa las flechas para mover la imagen. Rueda, deslizador
+              o teclas + y − para ampliar. Si alejas por debajo de 1×, el
+              espacio libre se ve en blanco.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.framingSide} aria-label="Nombre y vistas">
         <NameEditor character={character} nameFit={nameFit} />
 
-        <div className={styles.cropperShell} onKeyDown={handleCropperKeyDown}>
-          <div
-            className={styles.cropperFrame}
-            style={{ aspectRatio: framing.aspect }}
-          >
-            <Cropper
-              key={`${character.id}:${image.id}`}
-              image={image.thumbnailUrl}
-              crop={cropOffset}
-              zoom={framing.zoom}
-              aspect={framing.aspect}
-              minZoom={MIN_ZOOM}
-              maxZoom={MAX_ZOOM}
-              cropShape="rect"
-              objectFit="cover"
-              restrictPosition
-              zoomWithScroll
-              keyboardStep={10}
-              showGrid
-              onCropChange={handleCropChange}
-              onZoomChange={handleZoomChange}
-              setMediaSize={handleMediaSizeChange}
-              classes={{ containerClassName: styles.cropperContainer }}
-              cropperProps={{
-                role: 'group',
-                'aria-label':
-                  'Área de encuadre. Arrastra o usa las flechas para mover la imagen.',
-              }}
+        <div className={styles.previewSection}>
+          <h3 className={styles.sectionTitle}>Así se verá</h3>
+          <div className={styles.previewGrid}>
+            <CropPreview
+              label="Tablero"
+              labelAriaLabel="Etiqueta principal"
+              alt={`Vista previa principal de ${displayName}`}
+              imageUrl={image.thumbnailUrl}
+              source={source}
+              rect={framing.main}
+              aspect={GUESSBOARD_CROP_TARGETS.main.aspect}
+              labelFit={nameFit.main}
+            />
+            <CropPreview
+              label="Tarjeta secreta"
+              labelAriaLabel="Etiqueta secreta"
+              alt={`Vista previa secreta de ${displayName}`}
+              imageUrl={image.thumbnailUrl}
+              source={source}
+              rect={framing.secret}
+              aspect={GUESSBOARD_CROP_TARGETS.secret.aspect}
+              labelFit={nameFit.secret}
             />
           </div>
         </div>
 
-        <div className={styles.zoomControls}>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            aria-label="Alejar"
-            disabled={framing.zoom <= MIN_ZOOM}
-            onClick={() => applyZoom(framing.zoom - ZOOM_STEP)}
-          >
-            −
-          </button>
-          <div className={styles.zoomSliderGroup}>
-            <label htmlFor={zoomInputId} className={styles.zoomLabel}>
-              Zoom
-            </label>
-            <input
-              id={zoomInputId}
-              type="range"
-              className={styles.zoomSlider}
-              min={MIN_ZOOM}
-              max={MAX_ZOOM}
-              step={ZOOM_STEP}
-              value={framing.zoom}
-              aria-valuetext={`${formatZoom(framing.zoom)} por uno`}
-              onChange={(event) => applyZoom(Number(event.currentTarget.value))}
-            />
-            <span className={styles.zoomValue} aria-live="polite">
-              {formatZoom(framing.zoom)}×
-            </span>
-          </div>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            aria-label="Acercar"
-            disabled={framing.zoom >= MAX_ZOOM}
-            onClick={() => applyZoom(framing.zoom + ZOOM_STEP)}
-          >
-            +
-          </button>
-        </div>
-
-        <p className={styles.cropperHint}>
-          Arrastra la imagen o usa las flechas del teclado para desplazarla.
-          Amplía o aleja con la rueda, el deslizador, los botones + y − o las
-          teclas + y −. Si alejas por debajo de 1×, la imagen se ajusta dentro
-          del marco y el espacio libre se rellena en blanco por ahora. Los
-          cambios se aplican al instante.
-        </p>
-
-        <div className={styles.framingActions}>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            disabled={defaultFraming}
-            onClick={() => resetCharacterFraming(character.id)}
-          >
-            Restablecer encuadre
-          </button>
-        </div>
-      </div>
-
-      <div className={styles.framingSide}>
-        <div className={styles.previewGrid}>
-          <CropPreview
-            label="Vista principal"
-            labelAriaLabel="Etiqueta principal"
-            alt={`Vista previa principal de ${displayName}`}
-            imageUrl={image.thumbnailUrl}
-            source={source}
-            rect={framing.main}
-            aspect={GUESSBOARD_CROP_TARGETS.main.aspect}
-            labelFit={nameFit.main}
-          />
-          <CropPreview
-            label="Vista secreta"
-            labelAriaLabel="Etiqueta secreta"
-            alt={`Vista previa secreta de ${displayName}`}
-            imageUrl={image.thumbnailUrl}
-            source={source}
-            rect={framing.secret}
-            aspect={GUESSBOARD_CROP_TARGETS.secret.aspect}
-            labelFit={nameFit.secret}
-          />
-        </div>
-
-        <div className={styles.qualityBox} aria-live="polite">
-          <h3 className={styles.sectionTitle}>Calidad de impresión</h3>
-          {qualityWarnings.length === 0 ? (
-            <p className={styles.qualityOk}>
-              Resolución suficiente para las dos vistas a {TARGET_DPI} DPI.
+        {qualityDetails.length > 0 ? (
+          <div className={styles.qualityBox} aria-live="polite">
+            <p className={styles.qualityWarningTitle}>
+              <Icon name="alert" size={16} />
+              Puede verse borrosa al imprimir. Puedes usarla igual.
             </p>
-          ) : (
-            <>
-              <p className={styles.qualityWarningTitle}>
-                Aviso de baja resolución (puedes continuar):
-              </p>
+            <p className={styles.qualityWarningViews}>
+              Afecta a {affectedViews.join(' y ')}.
+            </p>
+            <details className={styles.qualityDetails}>
+              <summary>Detalles técnicos</summary>
               <ul className={styles.qualityList}>
-                {qualityWarnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
+                {qualityDetails.map((detail) => (
+                  <li key={detail}>{detail}</li>
                 ))}
               </ul>
-            </>
-          )}
-        </div>
-      </div>
+            </details>
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }

@@ -1030,10 +1030,10 @@ describe('Gallery replacement, navigation and removal', () => {
     ).toHaveAttribute('src', 'blob:thumbnail-2');
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(await screen.findByText('Personaje 1 de 24')).toBeInTheDocument();
     expect(
-      await screen.findByText('1 de 24 personajes seleccionados'),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Personaje activo:/)).toHaveTextContent('original');
+      screen.getByRole('button', { name: 'Posición 1: original' }),
+    ).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
     expect(
@@ -1249,8 +1249,8 @@ describe('Editor framing', () => {
     ).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Alejar' })).toBeEnabled();
     expect(
-      screen.getByText('Resolución suficiente para las dos vistas a 300 DPI.'),
-    ).toBeInTheDocument();
+      screen.queryByText(/Puede verse borrosa al imprimir/),
+    ).not.toBeInTheDocument();
 
     const mainPreview = screen.getByRole('img', {
       name: 'Vista previa principal de foto',
@@ -1442,8 +1442,15 @@ describe('Editor framing', () => {
     await importAndOpenEditor(harness, 'pequena');
 
     expect(
-      screen.getByText(/Aviso de baja resolución \(puedes continuar\)/),
+      screen.getByText('Puede verse borrosa al imprimir. Puedes usarla igual.'),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText('Afecta a Tablero y Tarjeta secreta.'),
+    ).toBeInTheDocument();
+    const technicalDetails = screen.getByText('Detalles técnicos');
+    expect(technicalDetails).toBeInTheDocument();
+    const detailsElement = technicalDetails.closest('details');
+    expect(detailsElement).not.toHaveAttribute('open');
     expect(
       screen.getByText(
         /Vista principal: la zona de recorte ofrece 219 × 200 px; se recomiendan 301 × 274 px a 300 DPI\./,
@@ -1465,11 +1472,17 @@ describe('Editor framing', () => {
     await importAndOpenEditor();
 
     expect(
-      screen.getByText('Resolución suficiente para las dos vistas a 300 DPI.'),
-    ).toBeInTheDocument();
+      screen.queryByText(/Puede verse borrosa al imprimir/),
+    ).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Zoom'), {
       target: { value: '4' },
     });
+    expect(
+      screen.getByText('Puede verse borrosa al imprimir. Puedes usarla igual.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Afecta a Tablero y Tarjeta secreta.'),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(
         /Vista principal: la zona de recorte ofrece 219 × 200 px; se recomiendan 301 × 274 px a 300 DPI\./,
@@ -1546,45 +1559,44 @@ describe('Editor names, navigation and readiness', () => {
     expect(
       screen.getByRole('group', { name: 'Etiqueta secreta' }),
     ).toHaveTextContent('José Peña');
-    expect(screen.getByText(/^Etiqueta principal: cabe/)).toBeInTheDocument();
-    expect(screen.getByText(/^Etiqueta secreta: cabe/)).toBeInTheDocument();
+    expect(screen.getByText('Tablero')).toBeInTheDocument();
+    expect(screen.getByText('Tarjeta secreta')).toBeInTheDocument();
+    expect(screen.getByText('Personaje 1 de 24')).toBeInTheDocument();
+    const currentNameInput = getNameInput();
+    expect(currentNameInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const nameHelpId = currentNameInput.getAttribute('aria-describedby');
+    expect(nameHelpId).toBeTruthy();
+    expect(document.getElementById(nameHelpId!)).toHaveTextContent(
+      'Se usa en Tablero y Tarjeta secreta.',
+    );
     expect(
-      screen.getByRole('heading', { name: 'Encuadre de José Peña' }),
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByRole('progressbar', { name: 'Personajes listos' }),
-    ).toHaveAttribute('aria-valuenow', '3');
-    expect(
-      screen.getByText(/^3 de 24 personajes seleccionados$/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Nombres que caben en ambas etiquetas: 3\.$/),
-    ).toBeInTheDocument();
-    expect(screen.getByText('3 de 24 listos')).toBeInTheDocument();
+      screen.getByRole('button', { name: 'Posición 1: José Peña' }),
+    ).toHaveAttribute('aria-pressed', 'true');
     expect(
       screen.queryByRole('button', { name: 'Confirmar encuadre' }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(getNameInput()).toHaveValue('bruno');
-    expect(
-      screen.getByRole('heading', { name: 'Encuadre de bruno' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Personaje 2 de 24')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
     expect(getNameInput()).toHaveValue(rawName);
     expect(
       screen.getByRole('group', { name: 'Etiqueta principal' }),
     ).toHaveTextContent('José Peña');
+    expect(screen.getByText('Personaje 1 de 24')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Posición 3: carla' }));
     expect(getNameInput()).toHaveValue('carla');
+    expect(screen.getByText('Personaje 3 de 24')).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: 'Posición 1: José Peña' }),
     );
     expect(getNameInput()).toHaveValue(rawName);
+    expect(screen.getByText('Personaje 1 de 24')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Confirmar encuadre' }),
     ).not.toBeInTheDocument();
@@ -1628,47 +1640,45 @@ describe('Editor names, navigation and readiness', () => {
     expect(mainLabel).toHaveTextContent('No cabe en la etiqueta');
     expect(mainLabel).not.toHaveTextContent(longName);
     expect(secretLabel).toHaveTextContent('No cabe en la etiqueta');
-    expect(
-      screen.getByText(/^Etiqueta principal: No cabe en la etiqueta principal/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Etiqueta secreta: No cabe en la etiqueta secreta/),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'El nombre es muy largo. Prueba uno más corto.',
+    );
     expect(nameInput).toHaveAttribute('aria-invalid', 'true');
     expect(
-      screen.getByRole('progressbar', { name: 'Personajes listos' }),
-    ).toHaveAttribute('aria-valuenow', '0');
-    expect(screen.getByText(/Pendiente: .*No cabe/)).toBeInTheDocument();
+      screen.getByRole('button', {
+        name: `Posición 1: ${longName} (nombre por corregir)`,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
     expect(
-      screen.getByText('Hay 1 nombre por corregir en las etiquetas.'),
-    ).toBeInTheDocument();
+      screen.queryByText(/encuadre por confirmar/),
+    ).not.toBeInTheDocument();
 
     fireEvent.change(nameInput, { target: { value: '   ' } });
     expect(mainLabel).toHaveTextContent('Nombre vacío');
     expect(secretLabel).toHaveTextContent('Nombre vacío');
+    expect(screen.getByRole('alert')).toHaveTextContent('Escribe un nombre.');
     expect(
-      screen.getAllByText(
-        /^Etiqueta (principal|secreta): El nombre está vacío/,
-      ),
-    ).toHaveLength(2);
+      screen.getByRole('button', {
+        name: 'Posición 1: Sin nombre (nombre por corregir)',
+      }),
+    ).toBeInTheDocument();
 
     fireEvent.change(nameInput, { target: { value: 'Ana 😀' } });
     expect(mainLabel).toHaveTextContent('Caracteres no imprimibles');
     expect(secretLabel).toHaveTextContent('Caracteres no imprimibles');
-    expect(
-      screen.getAllByText(
-        /^Etiqueta (principal|secreta): El nombre contiene caracteres/,
-      ),
-    ).toHaveLength(2);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Este símbolo no se puede imprimir: 😀. Prueba otro.',
+    );
 
     fireEvent.change(nameInput, { target: { value: 'Ana' } });
     expect(mainLabel).toHaveTextContent('Ana');
     expect(secretLabel).toHaveTextContent('Ana');
     expect(nameInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await waitFor(() =>
       expect(
-        screen.getByRole('progressbar', { name: 'Personajes listos' }),
-      ).toHaveAttribute('aria-valuenow', '1'),
+        screen.getByRole('button', { name: 'Posición 1: Ana' }),
+      ).toHaveAttribute('aria-pressed', 'true'),
     );
   });
 
@@ -1697,23 +1707,52 @@ describe('Editor names, navigation and readiness', () => {
       screen.queryByRole('button', { name: /Posición 3:/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('dos');
+    expect(screen.getByText('Personaje 2 de 24')).toBeInTheDocument();
     expect(
-      screen.getByRole('progressbar', { name: 'Personajes listos' }),
-    ).toHaveAttribute('aria-valuetext', '2 de 24 personajes listos');
-    expect(
-      screen.getByText(/^2 de 24 personajes seleccionados$/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Faltan 22 personajes por seleccionar en Personajes.'),
-    ).toBeInTheDocument();
+      screen.getByRole('button', { name: 'Posición 2: dos' }),
+    ).toHaveAttribute('aria-pressed', 'true');
     expect(
       screen.queryByText(/encuadre por confirmar/),
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('uno');
+    expect(screen.getByText('Personaje 1 de 24')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
+  });
+
+  it('shows an empty invitation with a return path and links to the sheet', async () => {
+    renderApp();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Editar' }),
+      ).toHaveFocus(),
+    );
+    expect(screen.getByText('Aún no hay personajes')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Añade imágenes en Personajes para editar su nombre y encuadre.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a Personajes' }));
+    await screen.findByRole('heading', { level: 2, name: 'Crea tu lámina' });
+  });
+
+  it('navigates to the sheet from the focused editor footer', async () => {
+    await importSelectedAndOpenEditor(['ana', 'bruno']);
+
+    const sheetButton = screen.getByRole('button', {
+      name: 'Ver mi lámina',
+    });
+    expect(sheetButton).toBeEnabled();
+    fireEvent.click(sheetButton);
+    await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Lámina' }),
+    ).toHaveFocus();
   });
 });
 
@@ -2286,9 +2325,8 @@ describe('Sheet rearrangement', () => {
       target: { value: '2' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Posición 2: bruno' }));
-    expect(
-      screen.getByRole('heading', { name: 'Encuadre de bruno' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Personaje 2 de 24')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('bruno');
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
     await screen.findByRole('heading', { level: 2, name: 'Lámina' });
 
@@ -2314,9 +2352,7 @@ describe('Sheet rearrangement', () => {
     expect(harness.store.getState().activeCharacterId).toBe(anaId);
     expect(screen.getByLabelText('Nombre completo')).toHaveValue(rawName);
     expect(screen.getByLabelText('Zoom')).toHaveValue('2');
-    expect(
-      screen.getByRole('heading', { name: 'Encuadre de José Peña' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Personaje 2 de 24')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Posición 1: bruno' }),
     ).toBeInTheDocument();
@@ -2398,6 +2434,9 @@ describe('Sheet final export', () => {
     fireEvent.click(fixButton);
     await screen.findByRole('heading', { level: 2, name: 'Editar' });
     expect(harness.store.getState().activeCharacterId).toBe(blockedCharacterId);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Nombre completo')).toHaveFocus(),
+    );
 
     fireEvent.change(screen.getByLabelText('Nombre completo'), {
       target: { value: 'Ana' },
