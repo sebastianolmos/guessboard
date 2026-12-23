@@ -501,3 +501,28 @@ test('corrects pending names in sequence and returns to the red side', async ({
     page.getByText(/etiquetas que no se pueden imprimir/),
   ).toHaveCount(0);
 });
+
+test('keeps Sin tema active and the theme picker and print faces inactive', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    requests.push(request.url());
+  });
+
+  await page.goto('/');
+  await importImages(page, ['ana', 'bruno']);
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  const sheet = page.getByTestId('sheet-preview');
+  await expect(sheet).toBeVisible();
+  expect(await sheet.getAttribute('data-theme')).toBeNull();
+  await expect(
+    page.getByRole('button', { name: /Cambiar tema|Usar tema/ }),
+  ).toHaveCount(0);
+  await expect(page.getByText('Elige un tema')).toHaveCount(0);
+  await expect(page.getByText('Menos tinta')).toHaveCount(0);
+  await expect(page.getByText('Diseño original')).toHaveCount(0);
+
+  expect(requests.some((url) => url.includes('/theme-samples/'))).toBe(false);
+  expect(requests.some((url) => /\/fonts\/[^/]+\.ttf$/.test(url))).toBe(false);
+});

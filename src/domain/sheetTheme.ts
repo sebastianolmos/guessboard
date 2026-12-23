@@ -12,8 +12,8 @@ import {
   type LabelTargets,
 } from './nameFit';
 import type { Point, Rect, Size } from './primitives';
-import type { PrintFontId } from './printFonts';
-import type { SheetScene } from './scene';
+import type { PrintFontId, ThemedFontId } from './printFonts';
+import type { SceneCell, SheetScene } from './scene';
 import type { CharacterRecord, ImageRecord } from './session';
 import {
   CREDIT_FONT_SIZE_PT,
@@ -39,7 +39,10 @@ import {
 } from './sheetDrawing';
 import type { SheetSide } from './template';
 
-export type SheetThemeId = 'none' | 'mystery';
+export type SheetThemeId =
+  'none' | 'mystery' | 'explorers' | 'stickers' | 'galaxy' | 'classic';
+
+export type ThemedSheetThemeId = Exclude<SheetThemeId, 'none'>;
 
 export interface SheetThemeSelection {
   id: SheetThemeId;
@@ -58,6 +61,39 @@ export const MISTERIO_SHEET_THEME: SheetThemeSelection = {
   revision: SHEET_THEME_REVISION,
 };
 
+export const EXPLORADORES_SHEET_THEME: SheetThemeSelection = {
+  id: 'explorers',
+  revision: SHEET_THEME_REVISION,
+};
+
+export const STICKERS_SHEET_THEME: SheetThemeSelection = {
+  id: 'stickers',
+  revision: SHEET_THEME_REVISION,
+};
+
+export const GALAXIA_SHEET_THEME: SheetThemeSelection = {
+  id: 'galaxy',
+  revision: SHEET_THEME_REVISION,
+};
+
+export const CLASICO_SHEET_THEME: SheetThemeSelection = {
+  id: 'classic',
+  revision: SHEET_THEME_REVISION,
+};
+
+export const THEMED_SHEET_THEME_SELECTIONS: readonly SheetThemeSelection[] = [
+  MISTERIO_SHEET_THEME,
+  EXPLORADORES_SHEET_THEME,
+  STICKERS_SHEET_THEME,
+  GALAXIA_SHEET_THEME,
+  CLASICO_SHEET_THEME,
+];
+
+export const SHEET_THEME_CHOICES: readonly SheetThemeSelection[] = [
+  ...THEMED_SHEET_THEME_SELECTIONS,
+  DEFAULT_SHEET_THEME,
+];
+
 export class UnsupportedSheetThemeError extends Error {
   readonly selection: SheetThemeSelection;
 
@@ -68,13 +104,46 @@ export class UnsupportedSheetThemeError extends Error {
   }
 }
 
-export interface MysteryPalette {
+export interface SheetThemeCorePalette {
   paper: RgbColor;
   pattern: RgbColor;
   blue: RgbColor;
   red: RgbColor;
   nameInk: RgbColor;
   captions: RgbColor;
+}
+
+export type MysteryPalette = SheetThemeCorePalette;
+
+export interface ExplorersPalette extends SheetThemeCorePalette {
+  forest: RgbColor;
+  leaf: RgbColor;
+  lightLeaf: RgbColor;
+  ivory: RgbColor;
+  deepGreen: RgbColor;
+  midGreen: RgbColor;
+  brightGreen: RgbColor;
+}
+
+export interface StickersPalette extends SheetThemeCorePalette {
+  shadow: RgbColor;
+  pink: RgbColor;
+  yellow: RgbColor;
+  turquoise: RgbColor;
+  white: RgbColor;
+}
+
+export interface GalaxyPalette extends SheetThemeCorePalette {
+  cyan: RgbColor;
+  yellow: RgbColor;
+  white: RgbColor;
+  constellation: RgbColor;
+  faintStar: RgbColor;
+}
+
+export interface ClassicPalette extends SheetThemeCorePalette {
+  dots: RgbColor;
+  charcoal: RgbColor;
 }
 
 export interface NoneSheetThemeDefinition {
@@ -88,23 +157,69 @@ export interface NoneSheetThemeDefinition {
   creditColor: RgbColor;
 }
 
-export interface MysterySheetThemeDefinition {
+export interface ThemedSheetThemeBase {
   kind: 'themed';
-  id: 'mystery';
   revision: 1;
-  name: 'Misterio';
-  nameFont: 'fredoka-semibold';
-  titleFont: 'fredoka-bold';
-  palette: MysteryPalette;
+  name: string;
+  nameFont: ThemedFontId;
+  titleFont: ThemedFontId;
   sideColors: Record<SheetSide, RgbColor>;
   creditColor: RgbColor;
 }
 
+export interface MysterySheetThemeDefinition extends ThemedSheetThemeBase {
+  id: 'mystery';
+  name: 'Misterio';
+  nameFont: 'fredoka-semibold';
+  titleFont: 'fredoka-bold';
+  palette: MysteryPalette;
+}
+
+export interface ExplorersSheetThemeDefinition extends ThemedSheetThemeBase {
+  id: 'explorers';
+  name: 'Exploradores';
+  nameFont: 'nunito-extrabold';
+  titleFont: 'baloo2-extrabold';
+  palette: ExplorersPalette;
+}
+
+export interface StickersSheetThemeDefinition extends ThemedSheetThemeBase {
+  id: 'stickers';
+  name: 'Stickers';
+  nameFont: 'fredoka-bold';
+  titleFont: 'lilita-one';
+  palette: StickersPalette;
+}
+
+export interface GalaxySheetThemeDefinition extends ThemedSheetThemeBase {
+  id: 'galaxy';
+  name: 'Galaxia';
+  nameFont: 'barlow-semicondensed-bold';
+  titleFont: 'barlow-condensed-black-italic';
+  palette: GalaxyPalette;
+}
+
+export interface ClassicSheetThemeDefinition extends ThemedSheetThemeBase {
+  id: 'classic';
+  name: 'Clásico';
+  nameFont: 'atkinson-hyperlegible-bold';
+  titleFont: 'nunito-extrabold';
+  palette: ClassicPalette;
+}
+
+export type ThemedSheetThemeDefinition =
+  | MysterySheetThemeDefinition
+  | ExplorersSheetThemeDefinition
+  | StickersSheetThemeDefinition
+  | GalaxySheetThemeDefinition
+  | ClassicSheetThemeDefinition;
+
 export type ResolvedSheetTheme =
-  NoneSheetThemeDefinition | MysterySheetThemeDefinition;
+  NoneSheetThemeDefinition | ThemedSheetThemeDefinition;
 
 const BLACK: RgbColor = { r: 0, g: 0, b: 0 };
 const WHITE: RgbColor = { r: 1, g: 1, b: 1 };
+const CREDIT_DARK: RgbColor = rgbFromHex('#101C3F');
 
 function rgbFromHex(hex: string): RgbColor {
   const value = hex.replace('#', '');
@@ -122,6 +237,61 @@ const MISTERIO_PALETTE: MysteryPalette = {
   red: rgbFromHex('#D52D3D'),
   nameInk: rgbFromHex('#101C3F'),
   captions: rgbFromHex('#FFFFFF'),
+};
+
+const EXPLORERS_PALETTE: ExplorersPalette = {
+  paper: rgbFromHex('#126451'),
+  pattern: rgbFromHex('#37977B'),
+  blue: rgbFromHex('#153D97'),
+  red: rgbFromHex('#C52C39'),
+  nameInk: rgbFromHex('#10213D'),
+  captions: rgbFromHex('#FFF5D9'),
+  forest: rgbFromHex('#126451'),
+  leaf: rgbFromHex('#37977B'),
+  lightLeaf: rgbFromHex('#83BF86'),
+  ivory: rgbFromHex('#FFF5D9'),
+  deepGreen: rgbFromHex('#207861'),
+  midGreen: rgbFromHex('#2A8568'),
+  brightGreen: rgbFromHex('#51AA7B'),
+};
+
+const STICKERS_PALETTE: StickersPalette = {
+  paper: rgbFromHex('#C8C4FE'),
+  pattern: rgbFromHex('#FF9FC2'),
+  blue: rgbFromHex('#4834A8'),
+  red: rgbFromHex('#C52B58'),
+  nameInk: rgbFromHex('#29205B'),
+  captions: rgbFromHex('#FFFFFF'),
+  shadow: rgbFromHex('#8D64E8'),
+  pink: rgbFromHex('#FF9FC2'),
+  yellow: rgbFromHex('#FFE36A'),
+  turquoise: rgbFromHex('#57E0CB'),
+  white: rgbFromHex('#FFFFFF'),
+};
+
+const GALAXY_PALETTE: GalaxyPalette = {
+  paper: rgbFromHex('#101C47'),
+  pattern: rgbFromHex('#20E9F5'),
+  blue: rgbFromHex('#2454D8'),
+  red: rgbFromHex('#CF2447'),
+  nameInk: rgbFromHex('#101C47'),
+  captions: rgbFromHex('#FFFFFF'),
+  cyan: rgbFromHex('#20E9F5'),
+  yellow: rgbFromHex('#FFDA32'),
+  white: rgbFromHex('#FFFFFF'),
+  constellation: rgbFromHex('#375384'),
+  faintStar: rgbFromHex('#8FC8FF'),
+};
+
+const CLASSIC_PALETTE: ClassicPalette = {
+  paper: rgbFromHex('#FFFFFF'),
+  pattern: rgbFromHex('#D8D5CC'),
+  blue: rgbFromHex('#173E87'),
+  red: rgbFromHex('#C2372A'),
+  nameInk: rgbFromHex('#19202C'),
+  captions: rgbFromHex('#FFFFFF'),
+  dots: rgbFromHex('#D8D5CC'),
+  charcoal: rgbFromHex('#19202C'),
 };
 
 const NONE_THEME: NoneSheetThemeDefinition = {
@@ -150,18 +320,97 @@ export const MISTERIO_THEME: MysterySheetThemeDefinition = {
   creditColor: MISTERIO_PALETTE.nameInk,
 };
 
+export const EXPLORADORES_THEME: ExplorersSheetThemeDefinition = {
+  kind: 'themed',
+  id: 'explorers',
+  revision: 1,
+  name: 'Exploradores',
+  nameFont: 'nunito-extrabold',
+  titleFont: 'baloo2-extrabold',
+  palette: EXPLORERS_PALETTE,
+  sideColors: {
+    blue: EXPLORERS_PALETTE.blue,
+    red: EXPLORERS_PALETTE.red,
+  },
+  creditColor: WHITE,
+};
+
+export const STICKERS_THEME: StickersSheetThemeDefinition = {
+  kind: 'themed',
+  id: 'stickers',
+  revision: 1,
+  name: 'Stickers',
+  nameFont: 'fredoka-bold',
+  titleFont: 'lilita-one',
+  palette: STICKERS_PALETTE,
+  sideColors: {
+    blue: STICKERS_PALETTE.blue,
+    red: STICKERS_PALETTE.red,
+  },
+  creditColor: CREDIT_DARK,
+};
+
+export const GALAXIA_THEME: GalaxySheetThemeDefinition = {
+  kind: 'themed',
+  id: 'galaxy',
+  revision: 1,
+  name: 'Galaxia',
+  nameFont: 'barlow-semicondensed-bold',
+  titleFont: 'barlow-condensed-black-italic',
+  palette: GALAXY_PALETTE,
+  sideColors: {
+    blue: GALAXY_PALETTE.blue,
+    red: GALAXY_PALETTE.red,
+  },
+  creditColor: WHITE,
+};
+
+export const CLASICO_THEME: ClassicSheetThemeDefinition = {
+  kind: 'themed',
+  id: 'classic',
+  revision: 1,
+  name: 'Clásico',
+  nameFont: 'atkinson-hyperlegible-bold',
+  titleFont: 'nunito-extrabold',
+  palette: CLASSIC_PALETTE,
+  sideColors: {
+    blue: CLASSIC_PALETTE.blue,
+    red: CLASSIC_PALETTE.red,
+  },
+  creditColor: CREDIT_DARK,
+};
+
+export const THEMED_SHEET_THEMES: readonly ThemedSheetThemeDefinition[] = [
+  MISTERIO_THEME,
+  EXPLORADORES_THEME,
+  STICKERS_THEME,
+  GALAXIA_THEME,
+  CLASICO_THEME,
+];
+
 export function resolveSheetTheme(
   selection: SheetThemeSelection = DEFAULT_SHEET_THEME,
 ): ResolvedSheetTheme {
-  if (selection.id === 'none' && selection.revision === 1) {
-    return NONE_THEME;
+  if (selection.revision !== SHEET_THEME_REVISION) {
+    throw new UnsupportedSheetThemeError(selection);
   }
 
-  if (selection.id === 'mystery' && selection.revision === 1) {
-    return MISTERIO_THEME;
+  switch (selection.id) {
+    case 'none':
+      return NONE_THEME;
+    case 'mystery':
+      return MISTERIO_THEME;
+    case 'explorers':
+      return EXPLORADORES_THEME;
+    case 'stickers':
+      return STICKERS_THEME;
+    case 'galaxy':
+      return GALAXIA_THEME;
+    case 'classic':
+      return CLASICO_THEME;
+    default:
+      throw new UnsupportedSheetThemeError(selection);
   }
-
-  throw new UnsupportedSheetThemeError(selection);
 }
 
 export function getSheetThemeNameFont(
@@ -280,7 +529,7 @@ export interface ThemedBlockedCell {
 }
 
 export interface ThemedSheetPlan {
-  theme: MysterySheetThemeDefinition;
+  theme: ThemedSheetThemeDefinition;
   side: SheetSide;
   sheet: Rect;
   operations: ThemedSheetOperation[];
@@ -324,14 +573,19 @@ function formatNumber(value: number): string {
   return String(Number(value.toFixed(4)));
 }
 
-function transformPoint(
-  point: Point,
-  transform: { x: number; y: number; scale: number; rotationDeg: number },
-): Point {
+interface ThemePathTransform {
+  x: number;
+  y: number;
+  scale: number;
+  rotationDeg: number;
+  flipX?: boolean;
+}
+
+function transformPoint(point: Point, transform: ThemePathTransform): Point {
   const radians = (transform.rotationDeg * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
-  const scaledX = point.x * transform.scale;
+  const scaledX = (transform.flipX ? -point.x : point.x) * transform.scale;
   const scaledY = point.y * transform.scale;
 
   return {
@@ -342,7 +596,7 @@ function transformPoint(
 
 function transformCommands(
   commands: readonly ThemePathCommand[],
-  transform: { x: number; y: number; scale: number; rotationDeg: number },
+  transform: ThemePathTransform,
 ): ThemePathCommand[] {
   return commands.map((command) => {
     if (command.type === 'Z') {
@@ -641,7 +895,7 @@ const MISTERIO_PATTERN_BANDS = [
 
 export function buildThemedSheetPlan(
   scene: SheetScene,
-  theme: MysterySheetThemeDefinition,
+  theme: ThemedSheetThemeDefinition,
   content: ThemedSheetContent,
 ): ThemedSheetPlan {
   const cropTargets = content.cropTargets ?? GUESSBOARD_CROP_TARGETS;
@@ -709,12 +963,7 @@ export function buildThemedSheetPlan(
   });
 
   operations.push(
-    ...buildMisterioPattern(
-      scene,
-      theme.palette.pattern,
-      WHITE,
-      protectedPatternRects,
-    ),
+    ...buildThemePatternOperations(scene, theme, protectedPatternRects),
   );
 
   if (includeTitleBar && titleFit?.fits && titleFit.fontSizePt !== null) {
@@ -722,7 +971,7 @@ export function buildThemedSheetPlan(
       kind: 'path',
       role: 'title-tab',
       key: 'title-tab',
-      commands: roundedRectCommands(titleBarRect, 2.3),
+      commands: roundedRectCommands(titleBarRect, getTitleTabRadius(theme)),
       fill: sideColor,
     });
 
@@ -772,24 +1021,14 @@ export function buildThemedSheetPlan(
   });
 
   for (const cell of scene.main.cells) {
-    operations.push({
-      kind: 'path',
-      role: 'main-frame',
-      key: `main-frame-${cell.index}`,
-      commands: roundedRectCommands(
-        {
-          x: cell.cell.x - 0.54,
-          y: cell.cell.y - 0.54,
-          width: cell.cell.width + 1.08,
-          height: cell.cell.height + 1.08,
-        },
-        1.55,
+    operations.push(
+      ...buildMainCellBackingOperations(
+        theme,
+        cell,
+        borderColor,
+        colorGridLines,
       ),
-      fill: theme.palette.captions,
-      stroke: borderColor,
-      strokeWidth: 0.38,
-      lineJoin: 'round',
-    });
+    );
 
     const character = cell.characterId
       ? content.characters[cell.characterId]
@@ -797,6 +1036,8 @@ export function buildThemedSheetPlan(
     const image = character ? content.images[character.imageId] : undefined;
 
     if (character && image) {
+      operations.push(...buildMainPortraitBackingOperations(theme, cell));
+
       const task = deriveSheetExportTask(character, image, 'main', cropTargets);
       operations.push({
         kind: 'image',
@@ -815,16 +1056,7 @@ export function buildThemedSheetPlan(
       });
     }
 
-    operations.push({
-      kind: 'path',
-      role: 'main-nameplate',
-      key: `main-nameplate-${cell.index}`,
-      commands: nameplateCommands(cell),
-      stroke: borderColor,
-      strokeWidth: 0.32,
-      lineCap: 'round',
-      lineJoin: 'round',
-    });
+    operations.push(...buildMainNameplateOperations(theme, cell, borderColor));
 
     if (character) {
       const nameFit = evaluateNameFit(
@@ -894,7 +1126,7 @@ export function buildThemedSheetPlan(
       role: 'secret-row-backing',
       key: `secret-row-backing-${row}`,
       rect: rowRect,
-      fill: theme.palette.captions,
+      fill: getSecretRowBackingFill(theme),
     });
 
     for (const cell of rowCells) {
@@ -904,6 +1136,8 @@ export function buildThemedSheetPlan(
       const image = character ? content.images[character.imageId] : undefined;
 
       if (character && image) {
+        operations.push(...buildSecretPortraitBackingOperations(theme, cell));
+
         const task = deriveSheetExportTask(
           character,
           image,
@@ -1319,6 +1553,973 @@ function buildMisterioPattern(
           patternColor,
         );
       }
+    }
+  }
+
+  return operations;
+}
+
+function getTitleTabRadius(theme: ThemedSheetThemeDefinition): number {
+  switch (theme.id) {
+    case 'mystery':
+      return 2.3;
+    case 'explorers':
+      return 1.1;
+    case 'stickers':
+      return 3.9;
+    case 'galaxy':
+      return 0.5;
+    case 'classic':
+      return 0;
+  }
+}
+
+function getSecretRowBackingFill(theme: ThemedSheetThemeDefinition): RgbColor {
+  return theme.id === 'explorers' ? theme.palette.ivory : WHITE;
+}
+
+function buildThemePatternOperations(
+  scene: SheetScene,
+  theme: ThemedSheetThemeDefinition,
+  protectedRects: readonly Rect[],
+): ThemedSheetOperation[] {
+  switch (theme.id) {
+    case 'mystery':
+      return buildMisterioPattern(
+        scene,
+        theme.palette.pattern,
+        WHITE,
+        protectedRects,
+      );
+    case 'explorers':
+      return buildExplorersPattern(scene, theme.palette, protectedRects);
+    case 'stickers':
+      return buildStickersPattern(scene, theme.palette, protectedRects);
+    case 'galaxy':
+      return buildGalaxyPattern(scene, theme.palette, protectedRects);
+    case 'classic':
+      return buildClassicPattern(scene, theme.palette, protectedRects);
+  }
+}
+
+function buildMainCellBackingOperations(
+  theme: ThemedSheetThemeDefinition,
+  cell: SceneCell,
+  borderColor: RgbColor,
+  colorGridLines: boolean,
+): ThemedSheetOperation[] {
+  switch (theme.id) {
+    case 'mystery':
+      return [
+        {
+          kind: 'path',
+          role: 'main-frame',
+          key: `main-frame-${cell.index}`,
+          commands: roundedRectCommands(
+            {
+              x: cell.cell.x - 0.54,
+              y: cell.cell.y - 0.54,
+              width: cell.cell.width + 1.08,
+              height: cell.cell.height + 1.08,
+            },
+            1.55,
+          ),
+          fill: theme.palette.captions,
+          stroke: borderColor,
+          strokeWidth: 0.38,
+          lineJoin: 'round',
+        },
+      ];
+    case 'explorers':
+      return [
+        {
+          kind: 'path',
+          role: 'main-frame',
+          key: `main-frame-${cell.index}`,
+          commands: roundedRectCommands(expandRect(cell.cell, 0.32), 0.8),
+          fill: theme.palette.ivory,
+          stroke: borderColor,
+          strokeWidth: 0.38,
+          lineJoin: 'round',
+        },
+      ];
+    case 'stickers': {
+      const shadowRect = expandRect(cell.cell, 1.18);
+      shadowRect.x += 0.59;
+      shadowRect.y += 0.79;
+
+      return [
+        {
+          kind: 'path',
+          role: 'main-frame-shadow',
+          key: `main-frame-shadow-${cell.index}`,
+          commands: roundedRectCommands(shadowRect, 2.4),
+          fill: theme.palette.shadow,
+          fillRule: 'nonzero',
+          lineJoin: 'round',
+        },
+        {
+          kind: 'path',
+          role: 'main-frame-backing',
+          key: `main-frame-backing-${cell.index}`,
+          commands: roundedRectCommands(expandRect(cell.cell, 1.18), 2.4),
+          fill: WHITE,
+          lineJoin: 'round',
+        },
+        {
+          kind: 'path',
+          role: 'main-frame',
+          key: `main-frame-${cell.index}`,
+          commands: roundedRectCommands(expandRect(cell.cell, 0.53), 1.55),
+          fill: WHITE,
+          stroke: borderColor,
+          strokeWidth: 0.36,
+          lineJoin: 'round',
+        },
+      ];
+    }
+    case 'galaxy':
+      return [
+        {
+          kind: 'path',
+          role: 'main-frame-rim',
+          key: `main-frame-rim-${cell.index}`,
+          commands: octagonCommands(expandRect(cell.cell, 1.48), 2.24),
+          fill: theme.palette.cyan,
+        },
+        {
+          kind: 'path',
+          role: 'main-frame',
+          key: `main-frame-${cell.index}`,
+          commands: octagonCommands(expandRect(cell.cell, 1.21), 1.94),
+          fill: borderColor,
+        },
+        ...buildGalaxyAccentOperations(cell, theme.palette.yellow),
+      ];
+    case 'classic':
+      return [
+        {
+          kind: 'path',
+          role: 'main-frame',
+          key: `main-frame-${cell.index}`,
+          commands: roundedRectCommands(cell.cell, 0),
+          fill: WHITE,
+          stroke: colorGridLines ? theme.palette.charcoal : BLACK,
+          strokeWidth: 0.2,
+        },
+      ];
+  }
+}
+
+function buildMainPortraitBackingOperations(
+  theme: ThemedSheetThemeDefinition,
+  cell: SceneCell,
+): ThemedSheetOperation[] {
+  if (theme.id === 'explorers' || theme.id === 'galaxy') {
+    return [
+      {
+        kind: 'rect',
+        role: 'cell-image-backing',
+        key: `cell-image-backing-main-${cell.index}`,
+        rect: { ...cell.image },
+        fill: WHITE,
+      },
+    ];
+  }
+
+  return [];
+}
+
+function buildSecretPortraitBackingOperations(
+  theme: ThemedSheetThemeDefinition,
+  cell: SceneCell,
+): ThemedSheetOperation[] {
+  if (theme.id === 'explorers') {
+    return [
+      {
+        kind: 'rect',
+        role: 'cell-image-backing',
+        key: `cell-image-backing-secret-${cell.index}`,
+        rect: { ...cell.image },
+        fill: WHITE,
+      },
+    ];
+  }
+
+  return [];
+}
+
+function buildMainNameplateOperations(
+  theme: ThemedSheetThemeDefinition,
+  cell: SceneCell,
+  borderColor: RgbColor,
+): ThemedSheetOperation[] {
+  switch (theme.id) {
+    case 'mystery':
+      return [
+        {
+          kind: 'path',
+          role: 'main-nameplate',
+          key: `main-nameplate-${cell.index}`,
+          commands: nameplateCommands(cell),
+          stroke: borderColor,
+          strokeWidth: 0.32,
+          lineCap: 'round',
+          lineJoin: 'round',
+        },
+      ];
+    case 'explorers':
+      return [
+        {
+          kind: 'line',
+          role: 'main-nameplate',
+          key: `main-nameplate-${cell.index}`,
+          start: { x: cell.cell.x - 0.22, y: cell.label.y },
+          end: {
+            x: cell.cell.x + cell.cell.width + 0.22,
+            y: cell.label.y,
+          },
+          thickness: 0.28,
+          color: borderColor,
+        },
+      ];
+    case 'stickers':
+      return [
+        {
+          kind: 'path',
+          role: 'main-nameplate',
+          key: `main-nameplate-${cell.index}`,
+          commands: roundedRectCommands(
+            {
+              x: cell.cell.x - 0.39,
+              y: cell.label.y,
+              width: cell.cell.width + 0.78,
+              height: cell.label.height + 0.4,
+            },
+            2.5,
+          ),
+          fill: WHITE,
+          stroke: borderColor,
+          strokeWidth: 0.31,
+          lineJoin: 'round',
+        },
+      ];
+    case 'galaxy':
+      return [
+        {
+          kind: 'path',
+          role: 'main-nameplate',
+          key: `main-nameplate-${cell.index}`,
+          commands: galaxyCaptionCommands(cell),
+          fill: WHITE,
+        },
+      ];
+    case 'classic': {
+      const y = cell.label.y + cell.label.height;
+
+      return [
+        {
+          kind: 'line',
+          role: 'main-nameplate',
+          key: `main-nameplate-${cell.index}`,
+          start: { x: cell.cell.x - 0.09, y },
+          end: { x: cell.cell.x + cell.cell.width + 0.09, y },
+          thickness: 0.48,
+          color: borderColor,
+        },
+      ];
+    }
+  }
+}
+
+function polygonCommands(points: readonly Point[]): ThemePathCommand[] {
+  const commands: ThemePathCommand[] = [];
+
+  points.forEach((point, index) => {
+    commands.push({
+      type: index === 0 ? 'M' : 'L',
+      x: point.x,
+      y: point.y,
+    });
+  });
+  commands.push({ type: 'Z' });
+  return commands;
+}
+
+function octagonCommands(rect: Rect, cut: number): ThemePathCommand[] {
+  const c = Math.max(0, Math.min(cut, rect.width / 2, rect.height / 2));
+  const left = rect.x;
+  const top = rect.y;
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+
+  return polygonCommands([
+    { x: left + c, y: top },
+    { x: right - c, y: top },
+    { x: right, y: top + c },
+    { x: right, y: bottom - c },
+    { x: right - c, y: bottom },
+    { x: left + c, y: bottom },
+    { x: left, y: bottom - c },
+    { x: left, y: top + c },
+  ]);
+}
+
+function galaxyCaptionCommands(cell: SceneCell): ThemePathCommand[] {
+  const left = cell.cell.x;
+  const right = left + cell.cell.width;
+  const top = cell.label.y;
+  const bottom = top + cell.label.height;
+  const inset = 1.66;
+
+  return polygonCommands([
+    { x: left + inset, y: top },
+    { x: right, y: top },
+    { x: right - inset, y: bottom },
+    { x: left, y: bottom },
+  ]);
+}
+
+function buildGalaxyAccentOperations(
+  cell: SceneCell,
+  fill: RgbColor,
+): ThemedSheetOperation[] {
+  const left = cell.cell.x;
+  const right = left + cell.cell.width;
+  const top = cell.cell.y;
+  const bottom = top + cell.cell.height;
+  const upperOuter = top - 1.42;
+  const upperInner = top - 0.31;
+  const lowerInner = bottom + 0.31;
+  const lowerOuter = bottom + 1.42;
+  const slashes: Point[][] = [
+    [
+      { x: left + 1.1, y: upperOuter },
+      { x: left + 2.4, y: upperOuter },
+      { x: left + 1.58, y: upperInner },
+      { x: left + 0.28, y: upperInner },
+    ],
+    [
+      { x: left + 3.05, y: upperOuter },
+      { x: left + 4.35, y: upperOuter },
+      { x: left + 3.53, y: upperInner },
+      { x: left + 2.23, y: upperInner },
+    ],
+    [
+      { x: right - 0.28, y: lowerInner },
+      { x: right - 1.58, y: lowerInner },
+      { x: right - 2.4, y: lowerOuter },
+      { x: right - 1.1, y: lowerOuter },
+    ],
+    [
+      { x: right - 2.23, y: lowerInner },
+      { x: right - 3.53, y: lowerInner },
+      { x: right - 4.35, y: lowerOuter },
+      { x: right - 3.05, y: lowerOuter },
+    ],
+  ];
+
+  return slashes.map((points, index) => ({
+    kind: 'path',
+    role: 'main-frame-accent',
+    key: `main-frame-accent-${cell.index}-${index}`,
+    commands: polygonCommands(points),
+    fill,
+  }));
+}
+
+function leafCommands(length: number, width: number): ThemePathCommand[] {
+  const halfWidth = width / 2;
+
+  return [
+    { type: 'M', x: 0, y: 0 },
+    {
+      type: 'C',
+      c1x: length * 0.22,
+      c1y: -halfWidth,
+      c2x: length * 0.68,
+      c2y: -halfWidth,
+      x: length,
+      y: 0,
+    },
+    {
+      type: 'C',
+      c1x: length * 0.68,
+      c1y: halfWidth,
+      c2x: length * 0.22,
+      c2y: halfWidth,
+      x: 0,
+      y: 0,
+    },
+    { type: 'Z' },
+  ];
+}
+
+function createFernCommands(
+  length: number,
+  transform: ThemePathTransform,
+): { stem: ThemePathCommand[]; leaflets: ThemePathCommand[] } {
+  const stem: ThemePathCommand[] = [
+    { type: 'M', x: 0, y: 0 },
+    {
+      type: 'C',
+      c1x: length * 0.33,
+      c1y: -length * 0.04,
+      c2x: length * 0.66,
+      c2y: -length * 0.04,
+      x: length,
+      y: 0,
+    },
+  ];
+  const leaflets: ThemePathCommand[] = [];
+
+  for (let index = 0; index < 7; index += 1) {
+    const t = 0.16 + index * 0.11;
+    const x = length * t;
+    const y = -0.04 * length * 4 * t * (1 - t);
+    const leafletLength = length * 0.27 * (1 - 0.45 * t);
+    const leafletWidth = leafletLength * 0.38;
+
+    for (const side of [-1, 1]) {
+      leaflets.push(
+        ...transformCommands(leafCommands(leafletLength, leafletWidth), {
+          x,
+          y,
+          scale: 1,
+          rotationDeg: side * 55,
+        }),
+      );
+    }
+  }
+
+  leaflets.push(
+    ...transformCommands(leafCommands(length * 0.17, length * 0.06), {
+      x: length,
+      y: 0,
+      scale: 1,
+      rotationDeg: 0,
+    }),
+  );
+
+  return {
+    stem: transformCommands(stem, transform),
+    leaflets: transformCommands(leaflets, transform),
+  };
+}
+
+function starPolygonCommands(
+  points: number,
+  outerRadius: number,
+  innerRadius: number,
+): ThemePathCommand[] {
+  const vertices: Point[] = [];
+
+  for (let index = 0; index < points * 2; index += 1) {
+    const radius = index % 2 === 0 ? outerRadius : innerRadius;
+    const angle = (-90 + (index * 180) / points) * (Math.PI / 180);
+    vertices.push({
+      x: Math.cos(angle) * radius,
+      y: Math.sin(angle) * radius,
+    });
+  }
+
+  return polygonCommands(vertices);
+}
+
+type ThemePathStyle = Pick<
+  ThemePathOperation,
+  'fill' | 'stroke' | 'strokeWidth' | 'lineCap' | 'lineJoin' | 'fillRule'
+>;
+
+function unionRects(rects: readonly Rect[]): Rect {
+  const minX = Math.min(...rects.map((rect) => rect.x));
+  const minY = Math.min(...rects.map((rect) => rect.y));
+  const maxX = Math.max(...rects.map((rect) => rect.x + rect.width));
+  const maxY = Math.max(...rects.map((rect) => rect.y + rect.height));
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+function buildExplorersPattern(
+  scene: SheetScene,
+  palette: ExplorersPalette,
+  protectedRects: readonly Rect[],
+): ThemedSheetOperation[] {
+  const operations: ThemedSheetOperation[] = [];
+  const sheet = scene.sheet;
+  const clipRect = { ...sheet };
+  let keyCounter = 0;
+
+  function nextKey(role: string): string {
+    keyCounter += 1;
+    return `${role}-${keyCounter}`;
+  }
+
+  function addShape(
+    role: string,
+    commands: ThemePathCommand[],
+    style: ThemePathStyle,
+    padding = 0,
+  ) {
+    const bounds = expandRect(getCommandsBounds(commands), padding);
+
+    if (!rectsIntersect(bounds, sheet)) {
+      return;
+    }
+
+    if (protectedRects.some((rect) => rectsIntersect(bounds, rect))) {
+      return;
+    }
+
+    operations.push({
+      kind: 'path',
+      role,
+      key: nextKey(role),
+      commands,
+      ...style,
+      clipRect,
+    });
+  }
+
+  const tileWidth = 51;
+  const tileHeight = 40;
+  const rowShift = 21;
+  const maxRow = Math.ceil(sheet.height / tileHeight);
+  const maxColumn = Math.ceil(sheet.width / tileWidth);
+
+  for (let row = -1; row <= maxRow; row += 1) {
+    for (let column = -1; column <= maxColumn; column += 1) {
+      const ax = column * tileWidth + (row % 2 !== 0 ? rowShift : 0);
+      const ay = row * tileHeight;
+      const flipX = (Math.abs(row + column) & 1) === 1;
+      const transform = (x: number, y: number, rotationDeg: number) => ({
+        x: ax + x,
+        y: ay + y,
+        scale: 1,
+        rotationDeg,
+        flipX,
+      });
+
+      addShape(
+        'pattern-broad-leaf',
+        transformCommands(leafCommands(28, 11), transform(7, 29, -65)),
+        { fill: palette.deepGreen, fillRule: 'nonzero' },
+      );
+      addShape(
+        'pattern-broad-leaf',
+        transformCommands(leafCommands(26, 10), transform(44, 12, 115)),
+        { fill: palette.midGreen, fillRule: 'nonzero' },
+      );
+      addShape(
+        'pattern-small-leaf',
+        transformCommands(leafCommands(14, 6), transform(27, 34, -20)),
+        { fill: palette.lightLeaf, fillRule: 'nonzero' },
+      );
+
+      const fern1 = createFernCommands(28, transform(10, 38, -82));
+      addShape('pattern-fern-stem', fern1.stem, {
+        stroke: palette.brightGreen,
+        strokeWidth: 0.48,
+        lineCap: 'round',
+      });
+      addShape('pattern-fern-leaflets', fern1.leaflets, {
+        fill: palette.lightLeaf,
+        fillRule: 'nonzero',
+      });
+
+      const fern2 = createFernCommands(26, transform(48, 38, -102));
+      addShape('pattern-fern-stem', fern2.stem, {
+        stroke: palette.leaf,
+        strokeWidth: 0.46,
+        lineCap: 'round',
+      });
+      addShape('pattern-fern-leaflets', fern2.leaflets, {
+        fill: palette.brightGreen,
+        fillRule: 'nonzero',
+      });
+    }
+  }
+
+  return operations;
+}
+
+function buildStickersPattern(
+  scene: SheetScene,
+  palette: StickersPalette,
+  protectedRects: readonly Rect[],
+): ThemedSheetOperation[] {
+  const operations: ThemedSheetOperation[] = [];
+  const sheet = scene.sheet;
+  const clipRect = { ...sheet };
+  let keyCounter = 0;
+
+  function nextKey(role: string): string {
+    keyCounter += 1;
+    return `${role}-${keyCounter}`;
+  }
+
+  function isVisibleAndClear(bounds: Rect): boolean {
+    return (
+      rectsIntersect(bounds, sheet) &&
+      !protectedRects.some((rect) => rectsIntersect(bounds, rect))
+    );
+  }
+
+  function addShape(
+    role: string,
+    commands: ThemePathCommand[],
+    style: ThemePathStyle,
+  ) {
+    const bounds = getCommandsBounds(commands);
+
+    if (!isVisibleAndClear(bounds)) {
+      return;
+    }
+
+    operations.push({
+      kind: 'path',
+      role,
+      key: nextKey(role),
+      commands,
+      ...style,
+      clipRect,
+    });
+  }
+
+  const tileWidth = 41;
+  const tileHeight = 31;
+  const rowShift = 9;
+
+  for (let row = -1; row <= sheet.height / tileHeight; row += 1) {
+    for (let column = -1; column <= sheet.width / tileWidth; column += 1) {
+      const ax = column * tileWidth + (row % 2 !== 0 ? rowShift : 0);
+      const ay = row * tileHeight;
+      const translate = (commands: ThemePathCommand[]) =>
+        transformCommands(commands, {
+          x: ax,
+          y: ay,
+          scale: 1,
+          rotationDeg: 0,
+        });
+
+      addShape(
+        'pattern-sticker-star',
+        translate(
+          transformCommands(starPolygonCommands(5, 2.5, 1.05), {
+            x: 6,
+            y: 8,
+            scale: 1,
+            rotationDeg: -8,
+          }),
+        ),
+        {
+          fill: palette.yellow,
+          stroke: palette.yellow,
+          strokeWidth: 0.42,
+          lineJoin: 'round',
+        },
+      );
+
+      const fruitShapes: { role: string; commands: ThemePathCommand[] }[] = [
+        {
+          role: 'pattern-sticker-fruit',
+          commands: translate(circleCommands({ x: 32, y: 21.8 }, 1.8)),
+        },
+        {
+          role: 'pattern-sticker-fruit',
+          commands: translate(circleCommands({ x: 34.1, y: 20.8 }, 1.6)),
+        },
+        {
+          role: 'pattern-sticker-fruit-leaf',
+          commands: translate(
+            transformCommands(leafCommands(2.8, 1.4), {
+              x: 34,
+              y: 18.4,
+              scale: 1,
+              rotationDeg: -35,
+            }),
+          ),
+        },
+      ];
+      const fruitBounds = unionRects(
+        fruitShapes.map((shape) => getCommandsBounds(shape.commands)),
+      );
+
+      if (isVisibleAndClear(fruitBounds)) {
+        for (const shape of fruitShapes) {
+          operations.push({
+            kind: 'path',
+            role: shape.role,
+            key: nextKey(shape.role),
+            commands: shape.commands,
+            fill:
+              shape.role === 'pattern-sticker-fruit-leaf'
+                ? palette.turquoise
+                : palette.pink,
+            fillRule: 'nonzero',
+            clipRect,
+          });
+        }
+      }
+
+      addShape(
+        'pattern-sticker-curl',
+        translate([
+          { type: 'M', x: 18.8, y: 25.2 },
+          {
+            type: 'C',
+            c1x: 18.2,
+            c1y: 23.6,
+            c2x: 19.4,
+            c2y: 22.4,
+            x: 20.9,
+            y: 22.4,
+          },
+          {
+            type: 'C',
+            c1x: 22.6,
+            c1y: 22.4,
+            c2x: 23.5,
+            c2y: 23.7,
+            x: 23.3,
+            y: 25.1,
+          },
+          {
+            type: 'C',
+            c1x: 23.1,
+            c1y: 26.5,
+            c2x: 21.6,
+            c2y: 27,
+            x: 20.4,
+            y: 26.3,
+          },
+          {
+            type: 'C',
+            c1x: 19.3,
+            c1y: 25.6,
+            c2x: 19.5,
+            c2y: 24.3,
+            x: 20.5,
+            y: 23.9,
+          },
+        ]),
+        {
+          stroke: palette.turquoise,
+          strokeWidth: 0.86,
+          lineCap: 'round',
+          lineJoin: 'round',
+        },
+      );
+
+      addShape(
+        'pattern-sticker-sparkle',
+        translate(
+          transformCommands(STAR_SHAPE, {
+            x: 16,
+            y: 6,
+            scale: 1.9,
+            rotationDeg: 15,
+          }),
+        ),
+        { fill: palette.white },
+      );
+      addShape(
+        'pattern-sticker-sparkle',
+        translate(
+          transformCommands(STAR_SHAPE, {
+            x: 38,
+            y: 12,
+            scale: 1.5,
+            rotationDeg: -12,
+          }),
+        ),
+        { fill: palette.white },
+      );
+    }
+  }
+
+  return operations;
+}
+
+function buildGalaxyPattern(
+  scene: SheetScene,
+  palette: GalaxyPalette,
+  protectedRects: readonly Rect[],
+): ThemedSheetOperation[] {
+  const operations: ThemedSheetOperation[] = [];
+  const sheet = scene.sheet;
+  const clipRect = { ...sheet };
+  let keyCounter = 0;
+
+  function nextKey(role: string): string {
+    keyCounter += 1;
+    return `${role}-${keyCounter}`;
+  }
+
+  function addShape(
+    role: string,
+    commands: ThemePathCommand[],
+    style: ThemePathStyle,
+    padding = 0,
+  ) {
+    const bounds = expandRect(getCommandsBounds(commands), padding);
+
+    if (!rectsIntersect(bounds, sheet)) {
+      return;
+    }
+
+    if (protectedRects.some((rect) => rectsIntersect(bounds, rect))) {
+      return;
+    }
+
+    operations.push({
+      kind: 'path',
+      role,
+      key: nextKey(role),
+      commands,
+      ...style,
+      clipRect,
+    });
+  }
+
+  const tileWidth = 49;
+  const tileHeight = 32;
+  const rowShift = 18;
+  const constellationPoints: readonly Point[] = [
+    { x: 4, y: 10 },
+    { x: 16, y: 3 },
+    { x: 21, y: 9 },
+    { x: 34, y: 2 },
+    { x: 41, y: 12 },
+  ];
+  const faintStars: readonly Point[] = [
+    { x: 7, y: 20 },
+    { x: 14, y: 14 },
+    { x: 28, y: 27 },
+    { x: 43, y: 8 },
+  ];
+
+  for (let row = -1; row <= sheet.height / tileHeight; row += 1) {
+    for (let column = -1; column <= sheet.width / tileWidth; column += 1) {
+      const ax = column * tileWidth + (row % 2 !== 0 ? rowShift : 0);
+      const ay = row * tileHeight;
+      const translate = (commands: ThemePathCommand[]) =>
+        transformCommands(commands, {
+          x: ax,
+          y: ay,
+          scale: 1,
+          rotationDeg: 0,
+        });
+
+      const constellationCommands: ThemePathCommand[] = [];
+      constellationPoints.forEach((point, index) => {
+        constellationCommands.push({
+          type: index === 0 ? 'M' : 'L',
+          x: point.x,
+          y: point.y,
+        });
+      });
+      addShape(
+        'pattern-constellation',
+        translate(constellationCommands),
+        {
+          stroke: palette.constellation,
+          strokeWidth: 0.17,
+          lineCap: 'round',
+          lineJoin: 'round',
+        },
+        0.085,
+      );
+
+      for (const point of constellationPoints) {
+        addShape(
+          'pattern-constellation-node',
+          translate(circleCommands(point, 0.38)),
+          { fill: palette.cyan },
+        );
+      }
+
+      for (const point of faintStars) {
+        addShape('pattern-faint-star', translate(circleCommands(point, 0.14)), {
+          fill: palette.faintStar,
+        });
+      }
+
+      addShape(
+        'pattern-gold-sparkle',
+        translate(
+          transformCommands(STAR_SHAPE, {
+            x: 28,
+            y: 21,
+            scale: 1.15,
+            rotationDeg: 15,
+          }),
+        ),
+        { fill: palette.yellow },
+      );
+    }
+  }
+
+  return operations;
+}
+
+function buildClassicPattern(
+  scene: SheetScene,
+  palette: ClassicPalette,
+  protectedRects: readonly Rect[],
+): ThemedSheetOperation[] {
+  const operations: ThemedSheetOperation[] = [];
+  const sheet = scene.sheet;
+  const clipRect = { ...sheet };
+  const secretRows = new Map<number, SceneCell[]>();
+
+  for (const cell of scene.secret.cells) {
+    const rowCells = secretRows.get(cell.row) ?? [];
+    rowCells.push(cell);
+    secretRows.set(cell.row, rowCells);
+  }
+
+  const rowRects: Rect[] = [...secretRows.values()]
+    .filter((rowCells) => rowCells.length > 0)
+    .map((rowCells) => {
+      const first = rowCells[0]!;
+      return {
+        x: first.cell.x,
+        y: first.cell.y,
+        width: scene.secret.geometry.extent.width,
+        height: first.cell.height,
+      };
+    });
+  const opaqueRects: Rect[] = [
+    ...scene.main.cells.map((cell) => cell.cell),
+    ...rowRects,
+  ];
+  const skipRects = [...protectedRects, ...opaqueRects];
+  const radius = 0.16;
+  const pitch = 3;
+  let keyCounter = 0;
+
+  for (let y = 1.5; y <= sheet.height; y += pitch) {
+    for (let x = 2; x <= sheet.width; x += pitch) {
+      const bounds: Rect = {
+        x: x - radius,
+        y: y - radius,
+        width: radius * 2,
+        height: radius * 2,
+      };
+
+      if (skipRects.some((rect) => rectsIntersect(bounds, rect))) {
+        continue;
+      }
+
+      keyCounter += 1;
+      operations.push({
+        kind: 'path',
+        role: 'pattern-dot',
+        key: `pattern-dot-${keyCounter}`,
+        commands: circleCommands({ x, y }, radius),
+        fill: palette.dots,
+        clipRect,
+      });
     }
   }
 

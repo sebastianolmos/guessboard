@@ -53,15 +53,16 @@ import {
   buildThemedSheetPlan,
   resolveSheetTheme,
   themePathToSvgPath,
-  type MysterySheetThemeDefinition,
   type SheetThemeSelection,
   type ThemedSheetOperation,
   type ThemedSheetPlan,
+  type ThemedSheetThemeDefinition,
 } from '../domain/sheetTheme';
 import type { CharacterRecord, ImageRecord } from '../domain/session';
 import { GUESSBOARD_TEMPLATE, type BoardTemplate } from '../domain/template';
 import {
   ThemeFontUnavailableError,
+  getRequiredThemeFontIds,
   loadThemeFontAssets,
   validateThemeFontAssets,
   type ThemeFontAssets,
@@ -83,7 +84,7 @@ export interface CreateSheetPdfOptions {
   theme?: SheetThemeSelection;
   themeFonts?: Partial<ThemeFontAssets>;
   loadThemeFonts?: (
-    theme: MysterySheetThemeDefinition,
+    theme: ThemedSheetThemeDefinition,
   ) => Promise<Partial<ThemeFontAssets>>;
   renderImage?: SheetImageRenderer;
   renderConcurrency?: number;
@@ -135,7 +136,7 @@ export async function createSheetPdf(
   document.setProducer('GuessBoard');
 
   let font: PDFFont;
-  let themedFonts: Record<PrintFontId, PDFFont> | null = null;
+  let themedFonts: Partial<Record<PrintFontId, PDFFont>> | null = null;
 
   if (theme.kind === 'legacy') {
     font = await document.embedFont(StandardFonts.Helvetica);
@@ -144,18 +145,23 @@ export async function createSheetPdf(
     font = await document.embedFont(StandardFonts.Helvetica);
 
     try {
-      const assets = validateThemeFontAssets(themeFontAssets);
-      const semiBold = await document.embedFont(assets['fredoka-semibold'], {
-        subset: true,
-      });
-      const bold = await document.embedFont(assets['fredoka-bold'], {
-        subset: true,
-      });
-      themedFonts = {
+      const requiredFontIds = getRequiredThemeFontIds(theme);
+      const assets = validateThemeFontAssets(themeFontAssets, requiredFontIds);
+      const faces: Partial<Record<PrintFontId, PDFFont>> = {
         helvetica: font,
-        'fredoka-semibold': semiBold,
-        'fredoka-bold': bold,
       };
+
+      for (const fontId of requiredFontIds) {
+        const bytes = assets[fontId];
+
+        if (!bytes) {
+          throw new ThemeFontUnavailableError([fontId]);
+        }
+
+        faces[fontId] = await document.embedFont(bytes, { subset: true });
+      }
+
+      themedFonts = faces;
     } catch (error) {
       if (error instanceof ThemeFontUnavailableError) {
         throw error;
@@ -224,24 +230,26 @@ export async function createSheetPdf(
 }
 
 async function resolveThemeFontAssets(
-  theme: MysterySheetThemeDefinition,
+  theme: ThemedSheetThemeDefinition,
   options: CreateSheetPdfOptions,
 ): Promise<ThemeFontAssets> {
+  const requiredFontIds = getRequiredThemeFontIds(theme);
+
   if (options.themeFonts) {
-    return validateThemeFontAssets(options.themeFonts);
+    return validateThemeFontAssets(options.themeFonts, requiredFontIds);
   }
 
   const loader = options.loadThemeFonts ?? loadThemeFontAssets;
 
   try {
     const assets = await loader(theme);
-    return validateThemeFontAssets(assets);
+    return validateThemeFontAssets(assets, requiredFontIds);
   } catch (error) {
     if (error instanceof ThemeFontUnavailableError) {
       throw error;
     }
 
-    throw new ThemeFontUnavailableError(undefined, error);
+    throw new ThemeFontUnavailableError(requiredFontIds, error);
   }
 }
 
@@ -411,7 +419,7 @@ function drawThemedPlan(
   page: PDFPage,
   transform: PdfTransform,
   plan: ThemedSheetPlan,
-  fonts: Record<PrintFontId, PDFFont>,
+  fonts: Partial<Record<PrintFontId, PDFFont>>,
   embeddedImages: Map<string, PDFImage>,
 ) {
   const originX = transform.toPdfLength(transform.offsetX);
@@ -470,7 +478,7 @@ function drawThemedOperation(
   originY: number,
   pathScale: number,
   operation: ThemedSheetOperation,
-  fonts: Record<PrintFontId, PDFFont>,
+  fonts: Partial<Record<PrintFontId, PDFFont>>,
   embeddedImages: Map<string, PDFImage>,
 ) {
   if (operation.kind === 'path') {
@@ -573,7 +581,9 @@ function drawThemedOperation(
   const textFont = fonts[operation.font];
 
   if (!textFont) {
-    throw new ThemeFontUnavailableError();
+    throw new ThemeFontUnavailableError(
+      operation.font === 'helvetica' ? undefined : [operation.font],
+    );
   }
 
   const center = transform.toPdfPoint(operation.center);

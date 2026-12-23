@@ -3,9 +3,9 @@ import {
   THEME_FONT_IDS,
   type ThemedFontId,
 } from '../domain/printFonts';
-import type { MysterySheetThemeDefinition } from '../domain/sheetTheme';
+import type { ThemedSheetThemeDefinition } from '../domain/sheetTheme';
 
-export type ThemeFontAssets = Record<ThemedFontId, Uint8Array>;
+export type ThemeFontAssets = Partial<Record<ThemedFontId, Uint8Array>>;
 
 export class ThemeFontUnavailableError extends Error {
   readonly fontIds: ThemedFontId[];
@@ -23,6 +23,14 @@ export class ThemeFontUnavailableError extends Error {
   }
 }
 
+export function getRequiredThemeFontIds(
+  theme: ThemedSheetThemeDefinition,
+): ThemedFontId[] {
+  const ids: ThemedFontId[] = [theme.nameFont, theme.titleFont];
+
+  return ids.filter((fontId, index) => ids.indexOf(fontId) === index);
+}
+
 export function resolveThemeFontUrl(fontId: ThemedFontId): string {
   const base = import.meta.env.BASE_URL || '/';
   const normalizedBase = base.endsWith('/') ? base : `${base}/`;
@@ -30,12 +38,14 @@ export function resolveThemeFontUrl(fontId: ThemedFontId): string {
 }
 
 export async function loadThemeFontAssets(
-  _theme: MysterySheetThemeDefinition,
+  theme: ThemedSheetThemeDefinition,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ThemeFontAssets> {
+  const requiredFontIds = getRequiredThemeFontIds(theme);
+
   try {
     const entries = await Promise.all(
-      THEME_FONT_IDS.map(async (fontId) => {
+      requiredFontIds.map(async (fontId) => {
         const response = await fetchImpl(resolveThemeFontUrl(fontId));
 
         if (!response.ok) {
@@ -47,23 +57,27 @@ export async function loadThemeFontAssets(
       }),
     );
 
-    return validateThemeFontAssets(Object.fromEntries(entries));
+    return validateThemeFontAssets(
+      Object.fromEntries(entries) as ThemeFontAssets,
+      requiredFontIds,
+    );
   } catch (error) {
     if (error instanceof ThemeFontUnavailableError) {
       throw error;
     }
 
-    throw new ThemeFontUnavailableError([...THEME_FONT_IDS], error);
+    throw new ThemeFontUnavailableError(requiredFontIds, error);
   }
 }
 
 export function validateThemeFontAssets(
   assets: Partial<ThemeFontAssets> | null | undefined,
+  requiredFontIds: readonly ThemedFontId[] = THEME_FONT_IDS,
 ): ThemeFontAssets {
   const missing: ThemedFontId[] = [];
-  const validated = {} as ThemeFontAssets;
+  const validated: ThemeFontAssets = {};
 
-  for (const fontId of THEME_FONT_IDS) {
+  for (const fontId of requiredFontIds) {
     const bytes = assets?.[fontId];
 
     if (!bytes || bytes.byteLength < 12 || !looksLikeFontBytes(bytes)) {

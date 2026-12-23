@@ -515,6 +515,8 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
   for (const url of requests) {
     expect(new URL(url).origin).toBe(origin);
   }
+  expect(requests.some((url) => url.includes('/theme-samples/'))).toBe(false);
+  expect(requests.some((url) => /\/fonts\/[^/]+\.ttf$/.test(url))).toBe(false);
   expect(errors).toEqual([]);
 });
 

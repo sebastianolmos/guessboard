@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { evaluateNameFit } from '../domain/nameFit';
+import { getThemedFontCss } from '../domain/printFonts';
 import { createSheetScene } from '../domain/scene';
 import {
   createMainSlots,
@@ -8,8 +9,10 @@ import {
   type ImageRecord,
 } from '../domain/session';
 import {
+  GALAXIA_THEME,
   MISTERIO_SHEET_THEME,
   MISTERIO_THEME,
+  THEMED_SHEET_THEMES,
   buildThemedSheetPlan,
   themePathToSvgPath,
   type ThemePathOperation,
@@ -17,6 +20,10 @@ import {
 import { GUESSBOARD_TEMPLATE } from '../domain/template';
 import { CropPreview } from './CropPreview';
 import { SheetPreview } from './SheetPreview';
+
+function rgbCss(color: { r: number; g: number; b: number }): string {
+  return `rgb(${Math.round(color.r * 255)}, ${Math.round(color.g * 255)}, ${Math.round(color.b * 255)})`;
+}
 
 function makeFixture(
   characterOverrides: (index: number) => Partial<CharacterRecord> = () => ({}),
@@ -338,4 +345,380 @@ describe('Misterio sheet preview rendering', () => {
       fontWeight: '600',
     });
   });
+
+  it('renders every catalog theme from the shared plan with matching typography, palette and order', () => {
+    for (const theme of THEMED_SHEET_THEMES) {
+      const fixture = makeFixture((index) => {
+        if (index === 0) {
+          return {
+            name: 'José Peña',
+            zoom: 0.2,
+            focalPoint: { x: 0.2, y: 0.65 },
+          };
+        }
+        if (index === 1) {
+          return { name: 'Pingüino' };
+        }
+        return {};
+      });
+      const selection = { id: theme.id, revision: 1 };
+      const { container, unmount } = renderPreview(fixture, {
+        theme: selection,
+        title: 'Mi colección',
+      });
+      const sheet = container.querySelector('[data-testid="sheet-preview"]')!;
+      expect(sheet.getAttribute('data-theme')).toBe(theme.id);
+      expect(sheet.getAttribute('data-theme-revision')).toBe('1');
+      expect(sheet.getAttribute('data-side')).toBe('blue');
+
+      const scene = createSheetScene(GUESSBOARD_TEMPLATE, 'blue', {
+        main: fixture.slots,
+      });
+      const plan = buildThemedSheetPlan(scene, theme, {
+        characters: fixture.characters,
+        images: fixture.images,
+        includeTitleBar: true,
+        colorGridLines: true,
+        title: 'Mi colección',
+      });
+      const renderedKeys = Array.from(
+        container.querySelectorAll('[data-key]'),
+      ).map((element) => element.getAttribute('data-key'));
+      expect(renderedKeys).toEqual(
+        plan.operations.map((operation) => operation.key),
+      );
+
+      const patternNodes = container.querySelectorAll(
+        '[data-role^="pattern-"]',
+      );
+      expect(patternNodes.length).toBe(
+        plan.operations.filter((operation) =>
+          operation.role.startsWith('pattern-'),
+        ).length,
+      );
+      expect(patternNodes.length).toBeGreaterThan(0);
+
+      const mainFrames = container.querySelectorAll(
+        'path[data-role="main-frame"]',
+      );
+      expect(mainFrames).toHaveLength(24);
+      expect(
+        container.querySelectorAll('[data-role="main-nameplate"]'),
+      ).toHaveLength(24);
+      expect(
+        container.querySelectorAll('[data-role="secret-row-backing"]'),
+      ).toHaveLength(2);
+      expect(
+        container.querySelectorAll('[data-role="secret-border"]'),
+      ).toHaveLength(30);
+      expect(
+        container.querySelectorAll('[data-role="secret-separator"]'),
+      ).toHaveLength(2);
+      expect(
+        container.querySelectorAll('svg[data-role="cell-image"]'),
+      ).toHaveLength(48);
+      expect(
+        container.querySelectorAll('[data-role="label-text"]'),
+      ).toHaveLength(48);
+      expect(
+        container.querySelectorAll('[data-role="title-tab"]'),
+      ).toHaveLength(1);
+      expect(
+        container.querySelectorAll('[data-role="title-text"]'),
+      ).toHaveLength(1);
+
+      const firstPattern = patternNodes[0]!;
+      const firstFrame = mainFrames[0]!;
+      expect(
+        firstPattern.compareDocumentPosition(firstFrame) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      const firstImage = container.querySelector(
+        'svg[data-role="cell-image"][data-shape="main"][data-cell-index="0"]',
+      )!;
+      expect(
+        firstFrame.compareDocumentPosition(firstImage) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      const firstPlannedFrame = plan.operations.find(
+        (operation): operation is ThemePathOperation =>
+          operation.kind === 'path' && operation.role === 'main-frame',
+      )!;
+      expect(firstFrame.getAttribute('fill')).toBe(
+        firstPlannedFrame.fill ? rgbCss(firstPlannedFrame.fill) : 'none',
+      );
+      expect(firstFrame.getAttribute('stroke')).toBe(
+        firstPlannedFrame.stroke ? rgbCss(firstPlannedFrame.stroke) : null,
+      );
+      expect(firstFrame.getAttribute('stroke-width')).toBe(
+        firstPlannedFrame.stroke ? String(firstPlannedFrame.strokeWidth) : null,
+      );
+
+      const titleTab = container.querySelector('[data-role="title-tab"]')!;
+      expect(titleTab.getAttribute('fill')).toBe(rgbCss(theme.sideColors.blue));
+
+      const label = Array.from(
+        container.querySelectorAll('[data-role="label-text"]'),
+      ).find((element) => element.textContent === 'José Peña')!;
+      const nameCss = getThemedFontCss(theme.nameFont);
+      expect(label.getAttribute('font-family')).toBe(nameCss.fontFamily);
+      expect(label.getAttribute('font-weight')).toBe(
+        String(nameCss.fontWeight),
+      );
+      expect(label.getAttribute('font-style')).toBe(nameCss.fontStyle ?? null);
+      expect(label.getAttribute('fill')).toBe(rgbCss(theme.palette.nameInk));
+
+      const titleText = container.querySelector('[data-role="title-text"]')!;
+      const titleCss = getThemedFontCss(theme.titleFont);
+      expect(titleText.textContent).toBe('Mi colección');
+      expect(titleText.getAttribute('font-family')).toBe(titleCss.fontFamily);
+      expect(titleText.getAttribute('font-weight')).toBe(
+        String(titleCss.fontWeight),
+      );
+      expect(titleText.getAttribute('font-style')).toBe(
+        titleCss.fontStyle ?? null,
+      );
+      expect(titleText.getAttribute('fill')).toBe('rgb(255, 255, 255)');
+      expect(
+        container
+          .querySelector('[data-role="credit-text"]')
+          ?.getAttribute('fill'),
+      ).toBe(rgbCss(theme.creditColor));
+
+      if (theme.id === 'stickers') {
+        expect(
+          container.querySelectorAll('[data-role="main-frame-shadow"]'),
+        ).toHaveLength(24);
+        expect(
+          container.querySelectorAll('[data-role="main-frame-backing"]'),
+        ).toHaveLength(24);
+      }
+      if (theme.id === 'galaxy') {
+        expect(
+          container.querySelectorAll('[data-role="main-frame-rim"]'),
+        ).toHaveLength(24);
+        expect(
+          container.querySelectorAll('[data-role="main-frame-accent"]'),
+        ).toHaveLength(96);
+      }
+      if (theme.id !== 'explorers' && theme.id !== 'galaxy') {
+        expect(
+          container.querySelectorAll('[data-role="cell-image-backing"]'),
+        ).toHaveLength(0);
+      }
+
+      unmount();
+    }
+  }, 30_000);
+
+  it('keeps blockers, holes, legacy flags and opaque portrait backings in sync for every theme', () => {
+    for (const theme of THEMED_SHEET_THEMES) {
+      const fixture = makeFixture(
+        (index) => {
+          if (index === 0) {
+            return {
+              name: 'Alejandra Maximiliana de la Fuente y del Valle',
+            };
+          }
+          if (index === 1) {
+            return { name: 'José Peña' };
+          }
+          return {};
+        },
+        (slots) => {
+          slots[5] = null;
+        },
+      );
+      const selection = { id: theme.id, revision: 1 };
+      const { container, rerender, unmount } = renderPreview(fixture, {
+        theme: selection,
+      });
+      expect(
+        container.querySelectorAll('[data-role="label-blocker"]'),
+      ).toHaveLength(2);
+      expect(
+        container
+          .querySelectorAll('[data-role="label-blocker"]')[0]
+          ?.getAttribute('data-blocker-kind'),
+      ).toBe('overflow');
+      const placeholders = container.querySelectorAll(
+        '[data-role="empty-placeholder"]',
+      );
+      expect(placeholders).toHaveLength(2);
+      expect(
+        placeholders[0]?.querySelector('[data-role="placeholder-text"]')
+          ?.textContent,
+      ).toBe('Vacío');
+      expect(
+        container.querySelectorAll('svg[data-role="cell-image"]'),
+      ).toHaveLength(46);
+      expect(
+        container.querySelectorAll('[data-role="label-text"]'),
+      ).toHaveLength(44);
+
+      const backings = container.querySelectorAll(
+        '[data-role="cell-image-backing"]',
+      );
+      if (theme.id === 'explorers') {
+        expect(backings).toHaveLength(46);
+        expect(
+          container
+            .querySelectorAll(
+              'svg[data-role="cell-image"][data-shape="main"][data-cell-index="1"]',
+            )[0]
+            ?.previousElementSibling?.getAttribute('data-role'),
+        ).toBe('cell-image-backing');
+      } else if (theme.id === 'galaxy') {
+        expect(backings).toHaveLength(23);
+        expect(
+          container.querySelectorAll(
+            'svg[data-role="cell-image"][data-shape="secret"]',
+          ),
+        ).toHaveLength(23);
+      } else {
+        expect(backings).toHaveLength(0);
+      }
+      for (const backing of Array.from(backings)) {
+        expect(backing.getAttribute('fill')).toBe('rgb(255, 255, 255)');
+      }
+
+      rerender(
+        <SheetPreview
+          side="blue"
+          slots={fixture.slots}
+          characters={fixture.characters}
+          images={fixture.images}
+          selectedPosition={null}
+          onSelectPosition={vi.fn()}
+          onSwapPositions={vi.fn()}
+          onCancelSelection={vi.fn()}
+          onDragStart={vi.fn()}
+          onDragCancel={vi.fn()}
+          includeTitleBar={false}
+          colorGridLines={false}
+          title="   "
+          theme={selection}
+        />,
+      );
+      expect(
+        container.querySelectorAll('[data-role="title-tab"]'),
+      ).toHaveLength(0);
+      expect(
+        container.querySelectorAll('[data-role="title-text"]'),
+      ).toHaveLength(0);
+      const frame = container.querySelector('[data-role="main-frame"]')!;
+      if (theme.id === 'galaxy') {
+        expect(frame.getAttribute('fill')).toBe('rgb(0, 0, 0)');
+      } else {
+        expect(frame.getAttribute('stroke')).toBe('rgb(0, 0, 0)');
+      }
+      expect(
+        container
+          .querySelector('[data-role="secret-border"]')
+          ?.getAttribute('stroke'),
+      ).toBe('rgb(0, 0, 0)');
+      expect(
+        container
+          .querySelector('[data-role="secret-row-backing"]')
+          ?.getAttribute('fill'),
+      ).toBe(
+        theme.id === 'explorers'
+          ? rgbCss(theme.palette.ivory)
+          : 'rgb(255, 255, 255)',
+      );
+      if (theme.id === 'galaxy') {
+        expect(
+          container
+            .querySelector('[data-role="main-frame-rim"]')
+            ?.getAttribute('fill'),
+        ).toBe(rgbCss(GALAXIA_THEME.palette.cyan));
+      }
+
+      unmount();
+    }
+  }, 30_000);
+
+  it('applies each theme name face and palette to the editor preview band', () => {
+    for (const theme of THEMED_SHEET_THEMES) {
+      const fit = evaluateNameFit('José Peña', undefined, theme.nameFont);
+      const { container, unmount } = render(
+        <CropPreview
+          label="Tablero"
+          labelAriaLabel="Etiqueta principal"
+          alt="Vista previa principal"
+          imageUrl="blob:image-01"
+          source={{ width: 1200, height: 800 }}
+          rect={{ x: 0, y: 0, width: 1200, height: 800 }}
+          aspect={
+            GUESSBOARD_TEMPLATE.main.cell.width /
+            GUESSBOARD_TEMPLATE.main.cell.height
+          }
+          labelFit={fit.main}
+          theme={{ id: theme.id, revision: 1 }}
+        />,
+      );
+      const band = container.querySelector('[role="group"]')!;
+      const span = container.querySelector('span')!;
+      const css = getThemedFontCss(theme.nameFont);
+      expect(band.getAttribute('data-theme')).toBe(theme.id);
+      expect(span).toHaveTextContent('José Peña');
+      expect((span as HTMLElement).style.fontFamily).toBe(
+        css.fontFamily.replace(/'/g, ''),
+      );
+      expect((span as HTMLElement).style.fontWeight).toBe(
+        String(css.fontWeight),
+      );
+      expect((span as HTMLElement).style.fontStyle).toBe(css.fontStyle ?? '');
+      expect((span as HTMLElement).style.color).toBe(
+        rgbCss(theme.palette.nameInk),
+      );
+      expect((band as HTMLElement).style.backgroundColor).toBe(
+        rgbCss(theme.palette.captions),
+      );
+      unmount();
+    }
+  }, 30_000);
+
+  it('matches themed plan blockers and fit decisions in preview cells', () => {
+    const fixture = makeFixture((index) => {
+      if (index === 0) {
+        return { name: 'Sofía Wenceslao' };
+      }
+      if (index === 1) {
+        return { name: 'María José Núñez' };
+      }
+      if (index === 2) {
+        return { name: 'Alejandra Maximiliana de la Fuente y del Valle' };
+      }
+      return {};
+    });
+
+    for (const theme of THEMED_SHEET_THEMES) {
+      const scene = createSheetScene(GUESSBOARD_TEMPLATE, 'blue', {
+        main: fixture.slots,
+      });
+      const plan = buildThemedSheetPlan(scene, theme, {
+        characters: fixture.characters,
+        images: fixture.images,
+        includeTitleBar: true,
+        colorGridLines: true,
+        title: 'Mi colección',
+      });
+      const { container, unmount } = renderPreview(fixture, {
+        theme: { id: theme.id, revision: 1 },
+      });
+
+      expect(
+        container.querySelectorAll('[data-cell-status="blocked"]'),
+      ).toHaveLength(plan.blockedCells.length);
+      expect(
+        container.querySelectorAll('[data-role="label-blocker"]'),
+      ).toHaveLength(plan.blockedCells.length);
+      expect(
+        container.querySelectorAll('[data-role="label-text"]'),
+      ).toHaveLength(48 - plan.blockedCells.length);
+      unmount();
+    }
+  }, 30_000);
 });

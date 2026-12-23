@@ -1,11 +1,26 @@
 import {
+  ATKINSON_HYPERLEGIBLE_BOLD_METRICS,
+  BALOO2_EXTRABOLD_METRICS,
+  BARLOW_CONDENSED_BLACK_ITALIC_METRICS,
+  BARLOW_SEMICONDENSED_BOLD_METRICS,
   FREDOKA_BOLD_METRICS,
   FREDOKA_SEMIBOLD_METRICS,
+  LILITA_ONE_METRICS,
+  NUNITO_EXTRABOLD_METRICS,
   type ThemedFontGlyphTuple,
   type ThemedFontMetricsData,
 } from './themeFontMetrics';
 
-export type PrintFontId = 'helvetica' | 'fredoka-semibold' | 'fredoka-bold';
+export type PrintFontId =
+  | 'helvetica'
+  | 'fredoka-semibold'
+  | 'fredoka-bold'
+  | 'nunito-extrabold'
+  | 'baloo2-extrabold'
+  | 'lilita-one'
+  | 'barlow-condensed-black-italic'
+  | 'barlow-semicondensed-bold'
+  | 'atkinson-hyperlegible-bold';
 export type ThemedFontId = Exclude<PrintFontId, 'helvetica'>;
 
 export interface ThemedFontFace {
@@ -14,6 +29,7 @@ export interface ThemedFontFace {
   postscriptName: string;
   cssFamily: string;
   cssWeight: number;
+  cssStyle: 'normal' | 'italic';
   metrics: ThemedFontMetricsData;
 }
 
@@ -24,6 +40,7 @@ export const THEME_FONT_FACES: Record<ThemedFontId, ThemedFontFace> = {
     postscriptName: 'Fredoka-SemiBold',
     cssFamily: 'Fredoka',
     cssWeight: 600,
+    cssStyle: 'normal',
     metrics: FREDOKA_SEMIBOLD_METRICS,
   },
   'fredoka-bold': {
@@ -32,13 +49,74 @@ export const THEME_FONT_FACES: Record<ThemedFontId, ThemedFontFace> = {
     postscriptName: 'Fredoka-Bold',
     cssFamily: 'Fredoka',
     cssWeight: 700,
+    cssStyle: 'normal',
     metrics: FREDOKA_BOLD_METRICS,
+  },
+  'nunito-extrabold': {
+    id: 'nunito-extrabold',
+    file: 'nunito-extrabold.ttf',
+    postscriptName: 'Nunito-ExtraBold',
+    cssFamily: 'Nunito',
+    cssWeight: 800,
+    cssStyle: 'normal',
+    metrics: NUNITO_EXTRABOLD_METRICS,
+  },
+  'baloo2-extrabold': {
+    id: 'baloo2-extrabold',
+    file: 'baloo2-extrabold.ttf',
+    postscriptName: 'Baloo2-ExtraBold',
+    cssFamily: 'Baloo 2',
+    cssWeight: 800,
+    cssStyle: 'normal',
+    metrics: BALOO2_EXTRABOLD_METRICS,
+  },
+  'lilita-one': {
+    id: 'lilita-one',
+    file: 'lilita-one.ttf',
+    postscriptName: 'LilitaOne',
+    cssFamily: 'Lilita One',
+    cssWeight: 400,
+    cssStyle: 'normal',
+    metrics: LILITA_ONE_METRICS,
+  },
+  'barlow-condensed-black-italic': {
+    id: 'barlow-condensed-black-italic',
+    file: 'barlow-condensed-black-italic.ttf',
+    postscriptName: 'BarlowCondensed-BlackItalic',
+    cssFamily: 'Barlow Condensed',
+    cssWeight: 900,
+    cssStyle: 'italic',
+    metrics: BARLOW_CONDENSED_BLACK_ITALIC_METRICS,
+  },
+  'barlow-semicondensed-bold': {
+    id: 'barlow-semicondensed-bold',
+    file: 'barlow-semicondensed-bold.ttf',
+    postscriptName: 'BarlowSemiCondensed-Bold',
+    cssFamily: 'Barlow Semi Condensed',
+    cssWeight: 700,
+    cssStyle: 'normal',
+    metrics: BARLOW_SEMICONDENSED_BOLD_METRICS,
+  },
+  'atkinson-hyperlegible-bold': {
+    id: 'atkinson-hyperlegible-bold',
+    file: 'atkinson-hyperlegible-bold.ttf',
+    postscriptName: 'AtkinsonHyperlegible-Bold',
+    cssFamily: 'Atkinson Hyperlegible',
+    cssWeight: 700,
+    cssStyle: 'normal',
+    metrics: ATKINSON_HYPERLEGIBLE_BOLD_METRICS,
   },
 };
 
 export const THEME_FONT_IDS: readonly ThemedFontId[] = [
   'fredoka-semibold',
   'fredoka-bold',
+  'nunito-extrabold',
+  'baloo2-extrabold',
+  'lilita-one',
+  'barlow-condensed-black-italic',
+  'barlow-semicondensed-bold',
+  'atkinson-hyperlegible-bold',
 ];
 
 /**
@@ -72,6 +150,23 @@ export function isThemedFontId(font: PrintFontId): font is ThemedFontId {
 
 export function getThemedFontFace(font: ThemedFontId): ThemedFontFace {
   return THEME_FONT_FACES[font];
+}
+
+export function getThemedFontCss(font: ThemedFontId): {
+  fontFamily: string;
+  fontWeight: number;
+  fontStyle: 'italic' | undefined;
+} {
+  const face = getThemedFontFace(font);
+  const family = /\s/.test(face.cssFamily)
+    ? `'${face.cssFamily}'`
+    : face.cssFamily;
+
+  return {
+    fontFamily: `${family}, sans-serif`,
+    fontWeight: face.cssWeight,
+    fontStyle: face.cssStyle === 'italic' ? 'italic' : undefined,
+  };
 }
 
 export function findMissingThemedGlyphs(

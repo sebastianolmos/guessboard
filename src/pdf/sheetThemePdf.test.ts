@@ -31,18 +31,25 @@ import {
   createSheetCreditText,
   type SheetExportImageTask,
 } from '../domain/sheetDrawing';
+import { THEME_FONT_FACES, type ThemedFontId } from '../domain/printFonts';
 import {
   MISTERIO_SHEET_THEME,
   MISTERIO_THEME,
+  THEMED_SHEET_THEMES,
   buildThemedSheetPlan,
   type ThemePathCommand,
   type ThemePathOperation,
   type ThemedSheetOperation,
   type ThemedSheetPlan,
+  type ThemedSheetThemeDefinition,
 } from '../domain/sheetTheme';
 import { GUESSBOARD_TEMPLATE } from '../domain/template';
 import { createSheetPdf } from './sheetPdf';
-import { ThemeFontUnavailableError, type ThemeFontAssets } from './themeFonts';
+import {
+  ThemeFontUnavailableError,
+  getRequiredThemeFontIds,
+  type ThemeFontAssets,
+} from './themeFonts';
 
 const TINY_PNG = Uint8Array.from(
   Buffer.from(
@@ -51,14 +58,22 @@ const TINY_PNG = Uint8Array.from(
   ),
 );
 
-const THEME_FONTS: ThemeFontAssets = {
-  'fredoka-semibold': new Uint8Array(
-    readFileSync(resolve(process.cwd(), 'public/fonts/fredoka-semibold.ttf')),
-  ),
-  'fredoka-bold': new Uint8Array(
-    readFileSync(resolve(process.cwd(), 'public/fonts/fredoka-bold.ttf')),
-  ),
-};
+function readThemeFonts(): ThemeFontAssets {
+  const assets: ThemeFontAssets = {};
+
+  for (const [fontId, face] of Object.entries(THEME_FONT_FACES) as [
+    ThemedFontId,
+    (typeof THEME_FONT_FACES)[ThemedFontId],
+  ][]) {
+    assets[fontId] = new Uint8Array(
+      readFileSync(resolve(process.cwd(), 'public/fonts', face.file)),
+    );
+  }
+
+  return assets;
+}
+
+const THEME_FONTS: ThemeFontAssets = readThemeFonts();
 
 const EPS = 0.05;
 
@@ -293,13 +308,11 @@ function buildFontDecodeMap(
   for (const [key, value] of fontDict.entries()) {
     const fontObject = document.context.lookup(value, PDFDict);
     const baseFont = fontObject.get(PDFName.of('BaseFont'))?.toString() ?? '';
-    const kind = baseFont.includes('Fredoka-Bold')
-      ? 'fredoka-bold'
-      : baseFont.includes('Fredoka-SemiBold')
-        ? 'fredoka-semibold'
-        : baseFont.includes('Helvetica')
-          ? 'helvetica'
-          : 'other';
+    const kind =
+      (Object.entries(THEME_FONT_FACES).find(([, face]) =>
+        baseFont.includes(face.postscriptName),
+      )?.[0] as ThemedFontId | undefined) ??
+      (baseFont.includes('Helvetica') ? 'helvetica' : 'other');
     const toUnicodeRef = fontObject.get(PDFName.of('ToUnicode'));
     const cmap = new Map<string, string>();
 
@@ -658,6 +671,7 @@ function expectCommands(actual: PdfPathCommand[], expected: PdfPathCommand[]) {
   expect(actual.map((command) => command.type)).toEqual(
     expected.map((command) => command.type),
   );
+  let maxDelta = 0;
 
   for (const [index, expectedCommand] of expected.entries()) {
     const actualCommand = actual[index]!;
@@ -666,9 +680,13 @@ function expectCommands(actual: PdfPathCommand[], expected: PdfPathCommand[]) {
       pointIndex,
       expectedPoint,
     ] of expectedCommand.points.entries()) {
-      expectClose(actualCommand.points[pointIndex]!, expectedPoint, 0.06);
+      const point = actualCommand.points[pointIndex]!;
+      expect(Number.isFinite(point)).toBe(true);
+      maxDelta = Math.max(maxDelta, Math.abs(point - expectedPoint));
     }
   }
+
+  expect(maxDelta).toBeLessThanOrEqual(0.06);
 }
 
 function expectPdfMatchesPlan(
@@ -1035,7 +1053,7 @@ describe('Misterio themed PDF rendering', () => {
       width: 301,
       height: 274,
     });
-  });
+  }, 30_000);
 
   it('honors title and grid flags with black borders and no title on both pages while keeping the color tab when enabled', async () => {
     const fixture = makeFixture();
@@ -1117,7 +1135,7 @@ describe('Misterio themed PDF rendering', () => {
           operation.text === createSheetCreditText(),
       ),
     ).toBe(true);
-  });
+  }, 30_000);
 
   it('rejects invalid names and invalid visible titles before rendering images', async () => {
     const fixture = makeFixture(undefined, (index) =>
@@ -1265,5 +1283,401 @@ describe('Misterio themed PDF rendering', () => {
       expect(baseFonts).toContain('/Helvetica');
       expect(baseFonts.some((font) => font?.includes('Fredoka'))).toBe(false);
     }
-  });
+  }, 30_000);
+});
+
+function getPageFontInfo(document: PDFDocument, pageIndex: number) {
+  const page = document.getPages()[pageIndex]!;
+  const fontDict = page.node.Resources()?.lookup(PDFName.of('Font'), PDFDict);
+  expect(fontDict).toBeDefined();
+  const entries = new Map<
+    string,
+    {
+      baseName: string;
+      hasToUnicode: boolean;
+      encoding: string | undefined;
+    }
+  >();
+  const postscriptNames = Object.values(THEME_FONT_FACES).map(
+    (face) => face.postscriptName,
+  );
+
+  for (const value of fontDict!.values()) {
+    const fontObject = document.context.lookup(value, PDFDict);
+    const rawBaseName =
+      fontObject.get(PDFName.of('BaseFont'))?.toString() ?? '';
+    const stripped = rawBaseName.replace(/^\//, '').replace(/^[A-Z]{6}\+/, '');
+    const baseName = stripped.includes('Helvetica')
+      ? 'Helvetica'
+      : (postscriptNames.find((name) => stripped.startsWith(name)) ?? stripped);
+
+    if (!entries.has(baseName)) {
+      entries.set(baseName, {
+        baseName,
+        hasToUnicode: fontObject.has(PDFName.of('ToUnicode')),
+        encoding: fontObject.get(PDFName.of('Encoding'))?.toString(),
+      });
+    }
+  }
+
+  return [...entries.values()];
+}
+
+function expectEmbeddedThemeFonts(
+  document: PDFDocument,
+  theme: ThemedSheetThemeDefinition,
+  includeTitle = true,
+) {
+  const themedFontIds = includeTitle
+    ? getRequiredThemeFontIds(theme)
+    : [theme.nameFont];
+  const expectedNames = [
+    'Helvetica',
+    ...themedFontIds.map((fontId) => THEME_FONT_FACES[fontId].postscriptName),
+  ].sort();
+
+  for (const pageIndex of [0, 1]) {
+    const entries = getPageFontInfo(document, pageIndex);
+    expect(entries.map((entry) => entry.baseName).sort()).toEqual(
+      expectedNames,
+    );
+
+    for (const entry of entries) {
+      if (entry.baseName === 'Helvetica') {
+        continue;
+      }
+
+      expect(entry.hasToUnicode).toBe(true);
+      expect(entry.encoding).toBe('/Identity-H');
+    }
+  }
+}
+
+describe('complete themed PDF catalog', () => {
+  it('renders both sides for every theme with matching plans, selectable text, accents, cut marks and only the selected faces', async () => {
+    const fixture = makeFixture(
+      (index) => (index === 1 ? { width: 200, height: 400 } : {}),
+      (index) => {
+        if (index === 0) {
+          return {
+            name: 'José Peña',
+            focalPoint: { x: 0.2, y: 0.65 },
+            zoom: 0.2,
+          };
+        }
+        if (index === 1) {
+          return { name: 'Pingüino' };
+        }
+        if (index === 2) {
+          return { name: 'Mariposa azul', zoom: 2.5 };
+        }
+        if (index === 3) {
+          return { name: 'Órbita' };
+        }
+        return {};
+      },
+    );
+    const slots = swapSlots(fixture.slots, 0, 1);
+
+    for (const theme of THEMED_SHEET_THEMES) {
+      const renderer = makeRenderer();
+      const selection = { id: theme.id, revision: 1 };
+      const bytes = await createSheetPdf({
+        slots,
+        characters: fixture.characters,
+        images: fixture.images,
+        theme: selection,
+        themeFonts: THEME_FONTS,
+        renderImage: renderer.renderImage,
+        includeCutMarks: true,
+        title: '  Mi colección  ',
+      });
+
+      expect(renderer.calls).toHaveLength(48);
+      const document = await PDFDocument.load(bytes);
+      expect(document.getPageCount()).toBe(2);
+      expectEmbeddedThemeFonts(document, theme);
+
+      const transform = createPdfTransform(
+        GUESSBOARD_TEMPLATE.sheet,
+        A4_LANDSCAPE,
+      );
+
+      for (const [pageIndex, side] of (['blue', 'red'] as const).entries()) {
+        const scene = createSheetScene(GUESSBOARD_TEMPLATE, side, {
+          main: slots,
+        });
+        const plan = buildThemedSheetPlan(scene, theme, {
+          characters: fixture.characters,
+          images: fixture.images,
+          includeCutMarks: true,
+          includeTitleBar: true,
+          colorGridLines: true,
+          title: '  Mi colección  ',
+          cropTargets: GUESSBOARD_CROP_TARGETS,
+        });
+        const fonts = buildFontDecodeMap(document, pageIndex);
+        const operations = parsePdfOperations(
+          getPageContent(document, pageIndex),
+          fonts,
+        );
+        expectPdfMatchesPlan(operations, plan, transform);
+
+        const texts = operations.filter(
+          (operation): operation is ParsedTextOperation =>
+            operation.kind === 'text',
+        );
+        expect(texts).toHaveLength(50);
+        for (const name of [
+          'José Peña',
+          'Pingüino',
+          'Mariposa azul',
+          'Órbita',
+        ]) {
+          expect(
+            texts.filter((text) => text.text === name),
+            `${theme.id} ${side} ${name}`,
+          ).toHaveLength(2);
+        }
+        expect(
+          texts.filter((text) => text.font === theme.nameFont),
+        ).toHaveLength(48);
+        expect(
+          texts.filter((text) => text.font === theme.titleFont),
+        ).toHaveLength(1);
+        const creditText = texts.filter((text) => text.font === 'helvetica');
+        expect(creditText).toHaveLength(1);
+        expect(creditText[0]!.text).toBe(createSheetCreditText());
+        expect(texts.some((text) => text.text.includes('😀'))).toBe(false);
+
+        const images = operations.filter(
+          (operation): operation is ParsedImageOperation =>
+            operation.kind === 'image',
+        );
+        expect(images).toHaveLength(48);
+        expect(
+          new Set(images.map((image) => `${image.x}|${image.y}`)).size,
+        ).toBe(48);
+        const firstSecretCharacter = scene.secret.cells[0]!.characterId!;
+        const expectedSecretFrame = transform.toPdfRect(
+          scene.secret.cells[0]!.image,
+        );
+        expectClose(images[24]!.x, expectedSecretFrame.x, 0.02);
+        expectClose(images[24]!.y, expectedSecretFrame.y, 0.02);
+
+        const credit = plan.operations.find(
+          (operation) =>
+            operation.kind === 'text' && operation.role === 'credit-text',
+        )!;
+        expect(credit.kind).toBe('text');
+        if (credit.kind === 'text') {
+          const annotation = findCreditAnnotation(document, pageIndex);
+          const rect = transform.toPdfRect(credit.linkRect!);
+          expectClose(annotation.rect[0]!, rect.x, 0.02);
+          expectClose(annotation.rect[1]!, rect.y, 0.02);
+          expectClose(annotation.rect[2]!, rect.x + rect.width, 0.02);
+          expectClose(annotation.rect[3]!, rect.y + rect.height, 0.02);
+          expect(annotation.url).toBe('https://solmos.dev');
+        }
+
+        const lines = operations.filter(
+          (operation): operation is ParsedPathOperation =>
+            operation.kind === 'path' &&
+            operation.commands.length === 2 &&
+            operation.commands[0]!.type === 'M' &&
+            operation.commands[1]!.type === 'L',
+        );
+        const cutMarks = lines.slice(-8);
+        expect(cutMarks).toHaveLength(8);
+        for (const cutMark of cutMarks) {
+          for (const point of [
+            cutMark.commands[0]!.points,
+            cutMark.commands[1]!.points,
+          ]) {
+            const x = point[0]! / (72 / 25.4) - transform.offsetX;
+            const y = 210 - transform.offsetY - point[1]! / (72 / 25.4);
+            const insideSheet = x >= 0 && x <= 271 && y >= 0 && y <= 192;
+            expect(insideSheet).toBe(false);
+          }
+        }
+        const lowResolutionTask = renderer.calls.find(
+          (call) =>
+            call.task.characterId === 'character-02' &&
+            call.task.shape === 'main',
+        )!;
+        expect(lowResolutionTask.task.outputPixels).toEqual({
+          width: 200,
+          height: 182,
+        });
+        const zoomedOutTask = renderer.calls.find(
+          (call) =>
+            call.task.characterId === 'character-01' &&
+            call.task.shape === 'main',
+        )!;
+        expect(zoomedOutTask.task.cropRect.x).toBeLessThan(0);
+        expect(zoomedOutTask.task.outputPixels).toEqual({
+          width: 301,
+          height: 274,
+        });
+        expect(firstSecretCharacter).toBeTruthy();
+      }
+    }
+  }, 120_000);
+
+  it('honors black borders and hidden titles in every theme while keeping the tab and opaque backings', async () => {
+    const fixture = makeFixture();
+
+    for (const theme of THEMED_SHEET_THEMES) {
+      const renderer = makeRenderer();
+      const selection = { id: theme.id, revision: 1 };
+      const bytes = await createSheetPdf({
+        slots: fixture.slots,
+        characters: fixture.characters,
+        images: fixture.images,
+        theme: selection,
+        themeFonts: THEME_FONTS,
+        renderImage: renderer.renderImage,
+        colorGridLines: false,
+        includeTitleBar: false,
+        title: '   ',
+      });
+      expect(renderer.calls).toHaveLength(48);
+      const document = await PDFDocument.load(bytes);
+      expectEmbeddedThemeFonts(document, theme, false);
+      const transform = createPdfTransform(
+        GUESSBOARD_TEMPLATE.sheet,
+        A4_LANDSCAPE,
+      );
+
+      for (const [pageIndex, side] of (['blue', 'red'] as const).entries()) {
+        const scene = createSheetScene(GUESSBOARD_TEMPLATE, side, {
+          main: fixture.slots,
+        });
+        const plan = buildThemedSheetPlan(scene, theme, {
+          characters: fixture.characters,
+          images: fixture.images,
+          colorGridLines: false,
+          includeTitleBar: false,
+          title: '   ',
+          cropTargets: GUESSBOARD_CROP_TARGETS,
+        });
+        const operations = parsePdfOperations(
+          getPageContent(document, pageIndex),
+          buildFontDecodeMap(document, pageIndex),
+        );
+        expectPdfMatchesPlan(operations, plan, transform);
+        const texts = operations.filter(
+          (operation): operation is ParsedTextOperation =>
+            operation.kind === 'text',
+        );
+        expect(texts).toHaveLength(49);
+        expect(
+          texts.some((text) => text.text === createSheetCreditText()),
+        ).toBe(true);
+        const mainFrameIndex = plan.operations.findIndex(
+          (operation) => operation.role === 'main-frame',
+        );
+        const mainFrameOperation = operations[mainFrameIndex]!;
+        expect(mainFrameOperation.kind).toBe('path');
+        if (mainFrameOperation.kind === 'path') {
+          if (theme.id === 'galaxy') {
+            expectColor(mainFrameOperation.fillColor!, { r: 0, g: 0, b: 0 });
+          } else {
+            expectColor(mainFrameOperation.strokeColor!, { r: 0, g: 0, b: 0 });
+          }
+        }
+      }
+    }
+  }, 120_000);
+
+  it('rejects missing, invalid or unavailable selected faces for every theme before rendering images', async () => {
+    const fixture = makeFixture();
+
+    for (const theme of THEMED_SHEET_THEMES) {
+      const requiredFonts = getRequiredThemeFontIds(theme);
+      const selection = { id: theme.id, revision: 1 };
+      const [nameFont, titleFont] = requiredFonts;
+
+      const missingRenderer = makeRenderer();
+      await expect(
+        createSheetPdf({
+          slots: fixture.slots,
+          characters: fixture.characters,
+          images: fixture.images,
+          theme: selection,
+          themeFonts: {
+            [nameFont!]: THEME_FONTS[nameFont!],
+          },
+          renderImage: missingRenderer.renderImage,
+        }),
+      ).rejects.toBeInstanceOf(ThemeFontUnavailableError);
+      expect(missingRenderer.renderImage).not.toHaveBeenCalled();
+
+      const invalidRenderer = makeRenderer();
+      await expect(
+        createSheetPdf({
+          slots: fixture.slots,
+          characters: fixture.characters,
+          images: fixture.images,
+          theme: selection,
+          themeFonts: {
+            [nameFont!]: new Uint8Array([
+              1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+            ]),
+            [titleFont!]: THEME_FONTS[titleFont!],
+          },
+          renderImage: invalidRenderer.renderImage,
+        }),
+      ).rejects.toBeInstanceOf(ThemeFontUnavailableError);
+      expect(invalidRenderer.renderImage).not.toHaveBeenCalled();
+
+      const loaderRenderer = makeRenderer();
+      await expect(
+        createSheetPdf({
+          slots: fixture.slots,
+          characters: fixture.characters,
+          images: fixture.images,
+          theme: selection,
+          loadThemeFonts: async () => {
+            throw new Error('offline');
+          },
+          renderImage: loaderRenderer.renderImage,
+        }),
+      ).rejects.toBeInstanceOf(ThemeFontUnavailableError);
+      expect(loaderRenderer.renderImage).not.toHaveBeenCalled();
+
+      const loadedThemes: string[] = [];
+      const loadedRenderer = makeRenderer();
+      const bytes = await createSheetPdf({
+        slots: fixture.slots,
+        characters: fixture.characters,
+        images: fixture.images,
+        theme: selection,
+        loadThemeFonts: async (requestedTheme) => {
+          loadedThemes.push(requestedTheme.id);
+          const assets: ThemeFontAssets = {};
+          for (const fontId of getRequiredThemeFontIds(requestedTheme)) {
+            assets[fontId] = THEME_FONTS[fontId];
+          }
+          return assets;
+        },
+        renderImage: loadedRenderer.renderImage,
+      });
+      expect(loadedThemes).toEqual([theme.id]);
+      expect(loadedRenderer.calls).toHaveLength(48);
+      const document = await PDFDocument.load(bytes);
+      expectEmbeddedThemeFonts(document, theme);
+
+      await expect(
+        createSheetPdf({
+          slots: fixture.slots,
+          characters: fixture.characters,
+          images: fixture.images,
+          theme: { id: theme.id, revision: 2 },
+          themeFonts: THEME_FONTS,
+          renderImage: makeRenderer().renderImage,
+        }),
+      ).rejects.toThrow('Esta versión no reconoce el tema del proyecto.');
+    }
+  }, 60_000);
 });

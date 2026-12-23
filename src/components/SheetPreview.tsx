@@ -41,14 +41,15 @@ import {
   evaluateSheetTitle,
   layoutTitleText,
 } from '../domain/sheetDrawing';
+import { getThemedFontCss, type PrintFontId } from '../domain/printFonts';
 import {
   DEFAULT_SHEET_THEME,
   buildThemedSheetPlan,
   resolveSheetTheme,
   themePathToSvgPath,
-  type MysterySheetThemeDefinition,
   type SheetThemeSelection,
   type ThemedSheetOperation,
+  type ThemedSheetThemeDefinition,
 } from '../domain/sheetTheme';
 import {
   createSheetScene,
@@ -106,6 +107,7 @@ interface SheetGridProps {
   selectedPosition?: number | null;
   onSelectPosition?: (positionIndex: number) => void;
   renderArtwork?: boolean;
+  nameFont?: PrintFontId;
 }
 
 interface SheetCellProps {
@@ -116,6 +118,7 @@ interface SheetCellProps {
   selected?: boolean;
   onSelectPosition?: (positionIndex: number) => void;
   renderArtwork?: boolean;
+  nameFont?: PrintFontId;
 }
 
 function getPositionIndex(data: unknown): number | null {
@@ -434,6 +437,7 @@ function SheetGrid({
   selectedPosition = null,
   onSelectPosition,
   renderArtwork = true,
+  nameFont,
 }: SheetGridProps) {
   const interactive = grid.kind === 'main' && onSelectPosition !== undefined;
 
@@ -449,6 +453,7 @@ function SheetGrid({
           selected={interactive && selectedPosition === cell.index}
           onSelectPosition={onSelectPosition}
           renderArtwork={renderArtwork}
+          nameFont={nameFont}
         />
       ))}
     </g>
@@ -470,7 +475,7 @@ function ThemedSheetPreview({
   colorGridLines,
   title,
   theme,
-}: SheetPreviewProps & { theme: MysterySheetThemeDefinition }) {
+}: SheetPreviewProps & { theme: ThemedSheetThemeDefinition }) {
   const scene = createSheetScene(GUESSBOARD_TEMPLATE, side, { main: slots });
   const plan = buildThemedSheetPlan(scene, theme, {
     characters,
@@ -658,12 +663,14 @@ function ThemedSheetPreview({
               selectedPosition={selectedPosition}
               onSelectPosition={onSelectPosition}
               renderArtwork={false}
+              nameFont={theme.nameFont}
             />
             <SheetGrid
               grid={scene.secret}
               characters={characters}
               images={images}
               renderArtwork={false}
+              nameFont={theme.nameFont}
             />
           </svg>
         </div>
@@ -809,14 +816,11 @@ function renderThemedOperation(
     );
   }
 
-  const fontFamily =
-    operation.font === 'helvetica' ? SHEET_FONT_FAMILY : 'Fredoka, sans-serif';
-  const fontWeight =
-    operation.font === 'fredoka-bold'
-      ? 700
-      : operation.font === 'fredoka-semibold'
-        ? 600
-        : undefined;
+  const themedFont =
+    operation.font === 'helvetica' ? null : getThemedFontCss(operation.font);
+  const fontFamily = themedFont ? themedFont.fontFamily : SHEET_FONT_FAMILY;
+  const fontWeight = themedFont ? themedFont.fontWeight : undefined;
+  const fontStyle = themedFont ? themedFont.fontStyle : undefined;
   const text = (
     <text
       key={key}
@@ -834,6 +838,7 @@ function renderThemedOperation(
       fontSize={operation.fontSizePt * MM_PER_POINT_PREVIEW}
       fontFamily={fontFamily}
       fontWeight={fontWeight}
+      fontStyle={fontStyle}
       fill={rgbToCss(operation.color)}
       textAnchor="start"
       style={{ fontKerning: 'none', fontVariantLigatures: 'none' }}
@@ -935,10 +940,13 @@ function SheetCell({
   selected = false,
   onSelectPosition,
   renderArtwork = true,
+  nameFont = 'helvetica',
 }: SheetCellProps) {
   const character = cell.characterId ? characters[cell.characterId] : undefined;
   const image = character ? images[character.imageId] : undefined;
-  const nameFit = character ? evaluateNameFit(character.name) : null;
+  const nameFit = character
+    ? evaluateNameFit(character.name, undefined, nameFont)
+    : null;
   const labelFit = nameFit
     ? cell.kind === 'main'
       ? nameFit.main

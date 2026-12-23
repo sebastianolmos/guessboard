@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="87.25 107.3 76 48" width="304" height="192" role="img" aria-label="Muestra del tema Clásico con Luna">
+  <title>Clásico — Luna</title>
+  <rect x="0" y="0" width="271" height="192" fill="rgb(255, 255, 255)"/>
+  <g data-role="pattern">
+    <defs><pattern id="classic-dots" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="2" cy="1.5" r="0.16" fill="#D8D5CC"/></pattern></defs>
+    <rect x="0" y="0" width="271" height="192" fill="url(#classic-dots)"/>
+  </g>
+  <g data-role="card">
+    <path d="M 112.5 117.35 L 138 117.35 L 138 145.25 L 112.5 145.25 Z" fill="rgb(255, 255, 255)" stroke="rgb(25, 32, 44)" stroke-width="0.2" stroke-linecap="butt" stroke-linejoin="miter"/>
+<g id="luna-portrait" transform="translate(112.5 117.35) scale(0.255 0.2577778)">
+  <rect x="0" y="0" width="100" height="90" fill="#E0F2FE"/>
+  <circle cx="50" cy="49" r="34" fill="#F59E0B"/>
+  <path d="M24 35 L18 8 L42 24 Z" fill="#F59E0B"/>
+  <path d="M76 35 L82 8 L58 24 Z" fill="#F59E0B"/>
+  <path d="M26 30 L23 16 L37 25 Z" fill="#FDE68A"/>
+  <path d="M74 30 L77 16 L63 25 Z" fill="#FDE68A"/>
+  <ellipse cx="50" cy="58" rx="22" ry="18" fill="#FEF3C7"/>
+  <circle cx="38" cy="46" r="4.6" fill="#1F2937"/>
+  <circle cx="62" cy="46" r="4.6" fill="#1F2937"/>
+  <circle cx="39.5" cy="44.5" r="1.6" fill="#FFFFFF"/>
+  <circle cx="63.5" cy="44.5" r="1.6" fill="#FFFFFF"/>
+  <path d="M45 56 L55 56 L50 62 Z" fill="#F472B6"/>
+  <path d="M50 62 Q44 70 38 66 M50 62 Q56 70 62 66" fill="none" stroke="#78350F" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M20 55 L6 52 M20 61 L7 63 M80 55 L94 52 M80 61 L93 63" stroke="#78350F" stroke-width="1.6" stroke-linecap="round"/>
+</g>
+    <line x1="112.41" y1="145.25" x2="138.09" y2="145.25" stroke="rgb(23, 62, 135)" stroke-width="0.48" stroke-linecap="butt"/>
+  </g>
+  <g fill="rgb(25, 32, 44)" transform="translate(121.313 144.103) scale(0.0035278 -0.0035278)">
+    <path d="M44 0V668H202V139H522V0Z" transform="translate(0 0)"/>
+    <path d="M222 -12Q156 -12 118.5 12.5Q81 37 65.5 84.0Q50 131 50 198V496H202V219Q202 151 222.5 128.5Q243 106 280 106Q325 106 345.5 136.0Q366 166 366 235V496H519V0H387L366 70Q344 33 311.5 10.5Q279 -12 222 -12Z" transform="translate(537 0)"/>
+    <path d="M50 0V496H183L202 430Q219 458 258.5 484.0Q298 510 355 510Q451 510 486.5 456.5Q522 403 522 302V0H370V264Q370 299 366.0 328.0Q362 357 346.5 374.5Q331 392 294 392Q246 392 224.0 357.5Q202 323 202 255V0Z" transform="translate(1107 0)"/>
+    <path d="M195 -12Q148 -12 109.0 6.0Q70 24 47.0 56.5Q24 89 24 134Q24 195 66.5 231.0Q109 267 183.0 285.0Q257 303 353 310Q353 363 336.0 385.0Q319 407 270 407Q239 407 215.5 392.5Q192 378 184 348L56 394Q81 444 139.5 477.0Q198 510 283 510Q389 510 446.0 463.0Q503 416 503 303V194Q503 162 505.0 125.0Q507 88 511.0 55.0Q515 22 520 0H379L361 60Q333 21 290.5 4.5Q248 -12 195 -12ZM251 92Q296 92 326.0 116.0Q356 140 356 208V220Q277 213 229.0 198.5Q181 184 181 145Q181 121 201.0 106.5Q221 92 251 92Z" transform="translate(1679 0)"/>
+  </g>
+</svg>

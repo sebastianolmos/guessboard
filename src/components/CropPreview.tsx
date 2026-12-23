@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import styles from '../App.module.css';
 import { LABEL_BASE_FONT_SIZE_PT, type LabelFit } from '../domain/nameFit';
+import { getThemedFontCss } from '../domain/printFonts';
 import type { Rect, Size } from '../domain/primitives';
 import {
   DEFAULT_SHEET_THEME,
@@ -43,10 +44,14 @@ export function CropPreview({
         color: colorToCss(resolvedTheme.palette.nameInk),
       }
     : undefined;
+  const themedFontCss = themed
+    ? getThemedFontCss(resolvedTheme.nameFont)
+    : null;
   const labelThemeStyle: CSSProperties | undefined = themed
     ? {
-        fontFamily: "'Fredoka', sans-serif",
-        fontWeight: 600,
+        fontFamily: themedFontCss!.fontFamily,
+        fontWeight: themedFontCss!.fontWeight,
+        fontStyle: themedFontCss!.fontStyle,
         color: colorToCss(resolvedTheme.palette.nameInk),
         fontKerning: 'none',
       }

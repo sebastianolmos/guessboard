@@ -192,6 +192,96 @@ describe('name fit feedback', () => {
     );
   });
 
+  it('fits automatic names 1-24 and Spanish glyphs with every themed print face', () => {
+    const expectedSizes: Record<
+      | 'fredoka-semibold'
+      | 'fredoka-bold'
+      | 'nunito-extrabold'
+      | 'barlow-semicondensed-bold'
+      | 'atkinson-hyperlegible-bold',
+      { automatic: [number, number]; butterfly: [number, number] }
+    > = {
+      'fredoka-semibold': { automatic: [9.8, 8.9], butterfly: [9.1, 8.2] },
+      'fredoka-bold': { automatic: [9.6, 9.0], butterfly: [9.1, 8.2] },
+      'nunito-extrabold': { automatic: [9.4, 8.5], butterfly: [8.8, 7.9] },
+      'barlow-semicondensed-bold': {
+        automatic: [9.8, 9.8],
+        butterfly: [9.8, 9.5],
+      },
+      'atkinson-hyperlegible-bold': {
+        automatic: [9.4, 8.5],
+        butterfly: [8.7, 7.9],
+      },
+    };
+
+    for (const [font, sizes] of Object.entries(expectedSizes) as [
+      keyof typeof expectedSizes,
+      (typeof expectedSizes)[keyof typeof expectedSizes],
+    ][]) {
+      for (let number = 1; number <= 24; number += 1) {
+        const automatic = evaluateNameFit(
+          `Personaje ${number}`,
+          undefined,
+          font,
+        );
+        expect(automatic.ready, `${font} Personaje ${number}`).toBe(true);
+        expect(automatic.missingGlyphs).toEqual([]);
+        expect(automatic.main.font).toBe(font);
+        expect(automatic.secret.font).toBe(font);
+        expect(automatic.main.fontSizePt).toBeGreaterThanOrEqual(7);
+        expect(automatic.secret.fontSizePt).toBeGreaterThanOrEqual(7);
+        expect(automatic.main.fontSizePt).toBeLessThanOrEqual(10);
+        expect(automatic.secret.fontSizePt).toBeLessThanOrEqual(10);
+      }
+
+      const automatic = evaluateNameFit('Personaje 24', undefined, font);
+      expect([automatic.main.fontSizePt, automatic.secret.fontSizePt]).toEqual(
+        sizes.automatic,
+      );
+      const butterfly = evaluateNameFit('Mariposa azul', undefined, font);
+      expect([butterfly.main.fontSizePt, butterfly.secret.fontSizePt]).toEqual(
+        sizes.butterfly,
+      );
+
+      for (const name of ['Luna', 'Órbita', 'José Peña', 'Pingüino']) {
+        const fit = evaluateNameFit(name, undefined, font);
+        expect(fit.ready, `${font} ${name}`).toBe(true);
+        expect(fit.missingGlyphs).toEqual([]);
+        expect(fit.main.fits).toBe(true);
+        expect(fit.secret.fits).toBe(true);
+      }
+
+      const labelRect = { x: 20, y: 101.2, width: 21.5, height: 4.7 };
+      const lunaLayout = layoutLabelText(
+        evaluateNameFit('Luna', undefined, font).main,
+        labelRect,
+      )!;
+      const joseLayout = layoutLabelText(
+        evaluateNameFit('José Peña', undefined, font).main,
+        labelRect,
+      )!;
+      expect(lunaLayout.baselineY).toBeCloseTo(joseLayout.baselineY, 10);
+      expect(lunaLayout.centerX).toBeCloseTo(
+        labelRect.x + labelRect.width / 2,
+        10,
+      );
+
+      expect(findMissingGlyphs('Ana 😀', font)).toEqual(['😀']);
+      const emoji = evaluateNameFit('Ana 😀', undefined, font);
+      expect(emoji.ready).toBe(false);
+      expect(emoji.main.blocker?.kind).toBe('missing-glyphs');
+
+      const overflow = evaluateNameFit(
+        'Alejandra Maximiliana de la Fuente y del Valle',
+        undefined,
+        font,
+      );
+      expect(overflow.ready).toBe(false);
+      expect(overflow.main.blocker?.kind).toBe('overflow');
+      expect(overflow.secret.blocker?.kind).toBe('overflow');
+    }
+  });
+
   it('locks Sin tema Helvetica fit as the default when no theme face is requested', () => {
     const defaultFit = evaluateNameFit('José Peña');
     const helveticaFit = evaluateNameFit('José Peña', undefined, 'helvetica');
