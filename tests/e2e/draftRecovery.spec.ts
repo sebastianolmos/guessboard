@@ -79,7 +79,7 @@ test('autosaves locally, restores after reload and can discard the draft', async
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const names = Array.from(
     { length: 24 },
     (_, index) => `P${String(index + 1).padStart(2, '0')}`,
@@ -209,7 +209,7 @@ test('works in memory with a clear warning when browser draft storage is unavail
       value: undefined,
     });
   });
-  await page.goto('/guessboard/');
+  await page.goto('/');
   await importImages(page, [{ name: 'foto', color: '#16a34a' }]);
   await page.getByRole('button', { name: 'Seleccionar a foto' }).click();
 

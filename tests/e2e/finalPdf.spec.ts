@@ -385,7 +385,7 @@ function isWhite(color: number[]) {
 test('links incomplete work to fixes and disables final export', async ({
   page,
 }) => {
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createSolidPng(page, 600, 400, '#16a34a');
   await importFiles(page, [
     { name: 'foto.png', mimeType: 'image/png', buffer: png },
@@ -433,7 +433,7 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
     requests.push(request.url());
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createSolidPng(page, 600, 400, '#16a34a');
   const names = makeNames('P');
   await importFiles(
@@ -533,7 +533,7 @@ test('renders orientation, image detail, low resolution and zoom-out white margi
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const plainNames = makeNames('plano', 21);
   const plainPng = await createSolidPng(page, 600, 400, '#64748b');
   const orientedJpeg = await createOrientedJpeg(page);
@@ -629,7 +629,7 @@ test('customizes the title bar and side-colored grids from the collapsible optio
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createSolidPng(page, 120, 120, '#0ea5e9');
   const names = makeNames('R');
   await importFiles(
@@ -751,7 +751,7 @@ test('recovers from a failed browser export and bounds image bitmaps during down
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createSolidPng(page, 120, 120, '#0ea5e9');
   const names = makeNames('Q');
   await importFiles(

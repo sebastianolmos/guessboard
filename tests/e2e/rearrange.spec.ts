@@ -100,7 +100,7 @@ test('drags occupied and empty positions consistently on both sides and cancels 
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   await importImages(page, ['ana', 'bruno']);
   await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
   await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
@@ -221,7 +221,7 @@ test('drags occupied and empty positions consistently on both sides and cancels 
 test('selects and swaps with the keyboard without scrolling or losing focus', async ({
   page,
 }) => {
-  await page.goto('/guessboard/');
+  await page.goto('/');
   await importImages(page, ['ana', 'bruno']);
   await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
   await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
@@ -286,7 +286,7 @@ test.describe('sheet rearrangement with touch enabled', () => {
   test('taps two positions to swap and lets vertical swipes scroll over the sheet', async ({
     page,
   }) => {
-    await page.goto('/guessboard/');
+    await page.goto('/');
     await importImages(page, ['ana', 'bruno']);
     await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
     await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();

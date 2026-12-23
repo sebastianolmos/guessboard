@@ -72,7 +72,7 @@ test('imports mixed batches and drops, then retains selection across views', asy
     requests.push(request.url());
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const origin = new URL(page.url()).origin;
 
   const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
@@ -184,7 +184,7 @@ test('imports mixed batches and drops, then retains selection across views', asy
 test('shows the newest import first and selects or deselects all characters', async ({
   page,
 }) => {
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
   const input = page.locator('input[type="file"][multiple]');
 
@@ -252,7 +252,7 @@ test('shows the newest import first and selects or deselects all characters', as
 test('imports more than 24 images and enforces the 24 selection limit', async ({
   page,
 }) => {
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createImageBuffer(page, 'image/png', 64, 48, '#16a34a');
   const files = Array.from({ length: 26 }, (_, index) => ({
     name: `personaje-${String(index + 1).padStart(2, '0')}.png`,
@@ -326,7 +326,7 @@ test('rolls back failed replacement, commits valid replacement and confirms sele
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
   const jpeg = await createImageBuffer(page, 'image/jpeg', 90, 50, '#2563eb');
   const corrupt = Buffer.concat([
@@ -397,7 +397,7 @@ test('rolls back failed replacement, commits valid replacement and confirms sele
 test('keeps keyboard focus on a neighbor after removing an unselected card', async ({
   page,
 }) => {
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
 
   await page.locator('input[type="file"][multiple]').setInputFiles([
@@ -446,7 +446,7 @@ test('keeps a stable focus target while a replacement decodes', async ({
       })) as typeof window.createImageBitmap;
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createImageBuffer(page, 'image/png', 60, 40, '#dc2626');
   const jpeg = await createImageBuffer(page, 'image/jpeg', 80, 50, '#2563eb');
 

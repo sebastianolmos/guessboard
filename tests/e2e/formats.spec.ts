@@ -243,7 +243,7 @@ test('imports WebP, BMP, AVIF, animated GIF and oriented transparent images', as
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
 
   const webp = await createCanvasImage(
     page,
@@ -366,7 +366,7 @@ test('pastes image bytes and rejects text, HTML and URL pastes without requests'
     requests.push(request.url());
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const origin = new URL(page.url()).origin;
   const png = await createCanvasImage(page, 'image/png', 30, 20, 'solid-blue');
 
@@ -522,7 +522,7 @@ test('pastes from the clipboard button only when the clipboard contains an image
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
     origin: 'http://127.0.0.1:4173',
   });
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const pasteButton = page.getByRole('button', {
     name: 'Pegar del portapapeles',
   });
@@ -575,7 +575,7 @@ test('pastes from the clipboard button only when the clipboard contains an image
 test('reports unsupported signatures and corrupt new formats individually', async ({
   page,
 }) => {
-  await page.goto('/guessboard/');
+  await page.goto('/');
 
   const corruptGif = Buffer.concat([
     Buffer.from('GIF89a', 'ascii'),

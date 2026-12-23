@@ -24,7 +24,7 @@ The runner writes all check output to `logs/verify/<check>.log` (git-ignored) an
 | Session | Vitest actions for over-selection, duplicate IDs, replacement, deletion and swaps. Testing Library checks progress, incomplete navigation and retained edits. Draft tests cover versioned validation, debounced IndexedDB autosave, restore/replacement/removal cleanup, quota errors/retry, confirmed discard, in-flight races, unavailable storage and unload warnings; Chromium checks reload restore/export and discard | Child and adult can recover and revise work; manual private-mode/tablet storage acceptance pending |
 | Crop | Landscape, portrait, square, extreme edges, zoom reset, no distortion, resize invariance and resolution boundary | Both previews preserve the subject during touch and mouse use |
 | Names | Accents, ñ, ü, whitespace, overflow, original string retention, propagation and export gating | Printed readability at actual size |
-| Interaction | Playwright keyboard, touch alternative, drag, side switching, incomplete flow, complete download and static subpath | Focus order, contrast, clear feedback and playful visual consistency |
+| Interaction | Playwright keyboard, touch alternative, drag, side switching, incomplete flow, complete download and static deployment at the site root | Focus order, contrast, clear feedback and playful visual consistency |
 
 ## Geometry and PDF
 

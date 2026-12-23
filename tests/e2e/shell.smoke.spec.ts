@@ -10,7 +10,7 @@ async function hasNoHorizontalOverflow(page: Page) {
   );
 }
 
-test('serves the Spanish GuessBoard shell beneath /guessboard/', async ({
+test('serves the Spanish GuessBoard shell at the site root', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -28,7 +28,7 @@ test('serves the Spanish GuessBoard shell beneath /guessboard/', async ({
     requests.push(request.url());
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
 
   await expect(page).toHaveTitle('GuessBoard');
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
@@ -68,9 +68,7 @@ test('serves the Spanish GuessBoard shell beneath /guessboard/', async ({
   for (const url of requests) {
     expect(new URL(url).origin).toBe(origin);
   }
-  expect(requests.some((url) => url.includes('/guessboard/assets/'))).toBe(
-    true,
-  );
+  expect(requests.some((url) => url.includes('/assets/'))).toBe(true);
   expect(errors).toEqual([]);
 
   await page.reload();
@@ -103,7 +101,7 @@ test('downloads a one-page A4 landscape calibration PDF', async ({ page }) => {
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   await page.getByRole('button', { name: 'Lámina' }).click();
 
   const downloadPromise = page.waitForEvent('download');

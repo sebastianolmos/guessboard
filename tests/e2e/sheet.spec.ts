@@ -104,7 +104,7 @@ test('renders both sheet sides and reflects name and framing edits', async ({
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   await importImages(page, ['ana', 'bruno', 'carla']);
   await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
   await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();
@@ -270,7 +270,7 @@ test('renders both sheet sides and reflects name and framing edits', async ({
 test('scales the sheet preview uniformly at desktop and tablet sizes', async ({
   page,
 }) => {
-  await page.goto('/guessboard/');
+  await page.goto('/');
   await importImages(page, ['ana', 'bruno', 'carla']);
   await page.getByRole('button', { name: 'Seleccionar a ana' }).click();
   await page.getByRole('button', { name: 'Seleccionar a bruno' }).click();

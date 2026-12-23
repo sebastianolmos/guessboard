@@ -70,7 +70,7 @@ test('frames both previews and the navigation thumbnail with immediate persisten
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createCanvasImage(page, 600, 400);
   await page
     .locator('input[type="file"][multiple]')
@@ -288,7 +288,7 @@ test('zooms out below unit with a white background across previews, thumbnail an
     errors.push(error.message);
   });
 
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createCanvasImage(page, 600, 400);
   await page
     .locator('input[type="file"][multiple]')
@@ -424,7 +424,7 @@ test('zooms out below unit with a white background across previews, thumbnail an
 test('warns about low resolution without a confirmation step', async ({
   page,
 }) => {
-  await page.goto('/guessboard/');
+  await page.goto('/');
   const png = await createCanvasImage(page, 60, 40);
   await page
     .locator('input[type="file"][multiple]')
