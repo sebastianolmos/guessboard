@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import styles from '../App.module.css';
 import { downloadPdf } from '../browser/downloadPdf';
 import { PROVISIONAL_FONT_NOTE } from '../domain/nameFit';
@@ -8,6 +8,12 @@ import {
   getCharacterDisplayName,
   getSelectedCount,
 } from '../domain/session';
+import {
+  DEFAULT_COLOR_GRID_LINES,
+  DEFAULT_INCLUDE_TITLE_BAR,
+  DEFAULT_SHEET_TITLE,
+  evaluateSheetTitle,
+} from '../domain/sheetDrawing';
 import type { SheetSide } from '../domain/template';
 import { SHEET_PDF_FILENAME, createSheetPdf } from '../pdf/sheetPdf';
 import { useSessionStore } from '../session/sessionContext';
@@ -40,11 +46,22 @@ export function SheetView({ headingRef }: SheetViewProps) {
     'Ninguna posición seleccionada.',
   );
   const [includeCutMarks, setIncludeCutMarks] = useState(false);
+  const [includeTitleBar, setIncludeTitleBar] = useState(
+    DEFAULT_INCLUDE_TITLE_BAR,
+  );
+  const [colorGridLines, setColorGridLines] = useState(
+    DEFAULT_COLOR_GRID_LINES,
+  );
+  const [sheetTitle, setSheetTitle] = useState(DEFAULT_SHEET_TITLE);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const [exportStatus, setExportStatus] = useState<
     'idle' | 'working' | 'done' | 'error'
   >('idle');
   const selectedCount = getSelectedCount(slots);
   const readiness = deriveReadiness(slots, characters, images);
+  const titleFit = evaluateSheetTitle(sheetTitle);
+  const titleExportReady = !includeTitleBar || titleFit.fits;
+  const exportReady = readiness.ready && titleExportReady;
   const blockedEntries = readiness.characters.filter((entry) => !entry.ready);
   const emptyCount = MAIN_SLOT_COUNT - selectedCount;
   const nameBlockerCount = readiness.selectedCount - readiness.nameReadyCount;
@@ -147,8 +164,12 @@ export function SheetView({ headingRef }: SheetViewProps) {
     setActiveView('editor');
   }
 
+  function handleToggleSide() {
+    setVisibleSide(visibleSide === 'blue' ? 'red' : 'blue');
+  }
+
   async function handleSheetDownload() {
-    if (!readiness.ready || exportStatus === 'working') {
+    if (!exportReady || exportStatus === 'working') {
       return;
     }
 
@@ -160,6 +181,9 @@ export function SheetView({ headingRef }: SheetViewProps) {
         characters,
         images,
         includeCutMarks,
+        includeTitleBar,
+        colorGridLines,
+        title: sheetTitle,
       });
       downloadPdf(pdfBytes, SHEET_PDF_FILENAME);
       setExportStatus('done');
@@ -301,7 +325,58 @@ export function SheetView({ headingRef }: SheetViewProps) {
         onCancelSelection={() => cancelSelection()}
         onDragStart={handleDragStart}
         onDragCancel={handleDragCancel}
+        onToggleSide={handleToggleSide}
+        includeTitleBar={includeTitleBar}
+        colorGridLines={colorGridLines}
+        title={sheetTitle}
       />
+      <details className={styles.sheetOptions}>
+        <summary className={styles.sheetOptionsSummary}>
+          Opciones de la lámina
+        </summary>
+        <div className={styles.sheetOptionsBody}>
+          <label
+            className={styles.checkboxLabel}
+            htmlFor="sheet-title-bar-option"
+          >
+            <input
+              id="sheet-title-bar-option"
+              type="checkbox"
+              checked={includeTitleBar}
+              onChange={(event) => {
+                setIncludeTitleBar(event.target.checked);
+                setExportStatus('idle');
+              }}
+              disabled={exportStatus === 'working'}
+            />
+            Mostrar barra de título
+          </label>
+          <p className={styles.fieldHint}>
+            Barra vertical en la esquina superior izquierda, con el color del
+            lado y el título de la lámina.
+          </p>
+          <label
+            className={styles.checkboxLabel}
+            htmlFor="sheet-color-grid-option"
+          >
+            <input
+              id="sheet-color-grid-option"
+              type="checkbox"
+              checked={colorGridLines}
+              onChange={(event) => {
+                setColorGridLines(event.target.checked);
+                setExportStatus('idle');
+              }}
+              disabled={exportStatus === 'working'}
+            />
+            Colorear líneas de la cuadrícula
+          </label>
+          <p className={styles.fieldHint}>
+            Azul en el lado azul y rojo en el lado rojo. Si se desactiva, las
+            líneas son negras como antes.
+          </p>
+        </div>
+      </details>
       <p className={styles.fieldHint}>{PROVISIONAL_FONT_NOTE}</p>
 
       <div className={styles.progressCard} aria-label="Estado de la lámina">
@@ -352,13 +427,25 @@ export function SheetView({ headingRef }: SheetViewProps) {
           </p>
         </div>
 
-        {!readiness.ready ? (
+        {!exportReady ? (
           <div className={styles.sheetExportBlockers}>
             <p className={styles.sectionText}>
               Para descargar la lámina final completa, primero resuelve lo
               siguiente:
             </p>
             <ul className={styles.readinessList}>
+              {includeTitleBar && !titleFit.fits ? (
+                <li>
+                  <span>{titleFit.blocker}</span>{' '}
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => titleInputRef.current?.focus()}
+                  >
+                    Corregir título
+                  </button>
+                </li>
+              ) : null}
               {emptyCount > 0 ? (
                 <li>
                   <span>
@@ -402,6 +489,35 @@ export function SheetView({ headingRef }: SheetViewProps) {
           </div>
         ) : null}
 
+        <div className={styles.sheetTitleField}>
+          <label htmlFor="sheet-title" className={styles.fieldLabel}>
+            Título de la lámina
+          </label>
+          <input
+            ref={titleInputRef}
+            id="sheet-title"
+            type="text"
+            className={styles.textInput}
+            value={sheetTitle}
+            onChange={(event) => {
+              setSheetTitle(event.target.value);
+              setExportStatus('idle');
+            }}
+            aria-invalid={includeTitleBar && !titleFit.fits}
+            aria-describedby="sheet-title-hint"
+            disabled={exportStatus === 'working'}
+          />
+          <p id="sheet-title-hint" className={styles.fieldHint}>
+            Se muestra en la barra de título de ambos lados cuando la opción
+            está activada.
+          </p>
+          {includeTitleBar && !titleFit.fits ? (
+            <p className={styles.sheetTitleError} role="alert">
+              {titleFit.blocker}
+            </p>
+          ) : null}
+        </div>
+
         <div className={styles.sheetExportOptions}>
           <label className={styles.checkboxLabel} htmlFor="sheet-cut-marks">
             <input
@@ -420,7 +536,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
             type="button"
             className={styles.primaryButton}
             onClick={() => void handleSheetDownload()}
-            disabled={!readiness.ready || exportStatus === 'working'}
+            disabled={!exportReady || exportStatus === 'working'}
             aria-describedby="sheet-export-status"
           >
             {exportStatus === 'working'
@@ -440,9 +556,11 @@ export function SheetView({ headingRef }: SheetViewProps) {
               ? 'PDF descargado. Imprime las dos páginas en A4 horizontal a tamaño real (100 %), sin ajustar a la página.'
               : exportStatus === 'error'
                 ? 'No se pudo generar el PDF. Tus cambios siguen intactos; inténtalo de nuevo.'
-                : readiness.ready
+                : exportReady
                   ? 'Todo listo para descargar la lámina final. La página 1 es el lado azul y la página 2 el lado rojo.'
-                  : 'La descarga se habilita cuando los 24 personajes están completos.'}
+                  : !readiness.ready
+                    ? 'La descarga se habilita cuando los 24 personajes están completos.'
+                    : 'La descarga se habilita cuando el título de la lámina es imprimible y cabe en la barra.'}
         </p>
       </section>
 

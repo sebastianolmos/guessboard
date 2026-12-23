@@ -1,6 +1,9 @@
 import {
   PDFDocument,
+  PDFName,
+  PDFString,
   StandardFonts,
+  degrees,
   rgb,
   type PDFFont,
   type PDFImage,
@@ -16,10 +19,17 @@ import { A4_LANDSCAPE, createPdfTransform } from '../domain/pdfTransform';
 import { deriveReadiness } from '../domain/readiness';
 import { createSheetScene } from '../domain/scene';
 import {
+  DEFAULT_COLOR_GRID_LINES,
+  DEFAULT_INCLUDE_TITLE_BAR,
+  DEFAULT_SHEET_TITLE,
   SHEET_EXPORT_SIDES,
   SheetExportNotReadyError,
+  SheetTitleNotReadyError,
   buildSheetDrawing,
   collectSheetExportTasks,
+  deriveTitleBarRect,
+  evaluateSheetTitle,
+  type SheetCreditOperation,
   type SheetDrawingOperation,
   type SheetExportImageTask,
 } from '../domain/sheetDrawing';
@@ -35,6 +45,9 @@ export interface CreateSheetPdfOptions {
   characters: Record<string, CharacterRecord>;
   images: Record<string, ImageRecord>;
   includeCutMarks?: boolean;
+  includeTitleBar?: boolean;
+  colorGridLines?: boolean;
+  title?: string;
   template?: BoardTemplate;
   renderImage?: SheetImageRenderer;
   renderConcurrency?: number;
@@ -52,6 +65,18 @@ export async function createSheetPdf(
 
   if (!readiness.ready) {
     throw new SheetExportNotReadyError(readiness);
+  }
+
+  const includeTitleBar = options.includeTitleBar ?? DEFAULT_INCLUDE_TITLE_BAR;
+  const colorGridLines = options.colorGridLines ?? DEFAULT_COLOR_GRID_LINES;
+  const title = options.title ?? DEFAULT_SHEET_TITLE;
+
+  if (includeTitleBar) {
+    const titleFit = evaluateSheetTitle(title, deriveTitleBarRect(template));
+
+    if (!titleFit.fits) {
+      throw new SheetTitleNotReadyError(titleFit);
+    }
   }
 
   const document = await PDFDocument.create();
@@ -77,6 +102,9 @@ export async function createSheetPdf(
       characters: options.characters,
       images: options.images,
       includeCutMarks: options.includeCutMarks,
+      includeTitleBar,
+      colorGridLines,
+      title,
       cropTargets,
       labelTargets,
     });
@@ -86,7 +114,7 @@ export async function createSheetPdf(
     ]);
 
     for (const operation of operations) {
-      drawOperation(page, font, operation, embeddedImages);
+      drawOperation(document, page, font, operation, embeddedImages);
     }
   }
 
@@ -162,6 +190,7 @@ async function renderAndEmbedImages(
 }
 
 function drawOperation(
+  document: PDFDocument,
   page: PDFPage,
   font: PDFFont,
   operation: SheetDrawingOperation,
@@ -178,18 +207,32 @@ function drawOperation(
   }
 
   if (operation.kind === 'rectangle') {
-    page.drawRectangle({
-      x: operation.rect.x,
-      y: operation.rect.y,
-      width: operation.rect.width,
-      height: operation.rect.height,
-      borderWidth: operation.borderThickness,
-      borderColor: rgb(
-        operation.borderColor.r,
-        operation.borderColor.g,
-        operation.borderColor.b,
-      ),
-    });
+    if (operation.fillColor) {
+      page.drawRectangle({
+        x: operation.rect.x,
+        y: operation.rect.y,
+        width: operation.rect.width,
+        height: operation.rect.height,
+        color: rgb(
+          operation.fillColor.r,
+          operation.fillColor.g,
+          operation.fillColor.b,
+        ),
+      });
+    } else {
+      page.drawRectangle({
+        x: operation.rect.x,
+        y: operation.rect.y,
+        width: operation.rect.width,
+        height: operation.rect.height,
+        borderWidth: operation.borderThickness,
+        borderColor: rgb(
+          operation.borderColor.r,
+          operation.borderColor.g,
+          operation.borderColor.b,
+        ),
+      });
+    }
     return;
   }
 
@@ -209,6 +252,26 @@ function drawOperation(
     return;
   }
 
+  if (operation.kind === 'title' || operation.kind === 'credit') {
+    const width = font.widthOfTextAtSize(operation.text, operation.size);
+    const radians = (operation.rotation * Math.PI) / 180;
+    const directionX = Math.cos(radians);
+    const directionY = Math.sin(radians);
+    page.drawText(operation.text, {
+      x: operation.center.x - (directionX * width) / 2,
+      y: operation.center.y - (directionY * width) / 2,
+      size: operation.size,
+      font,
+      color: rgb(operation.color.r, operation.color.g, operation.color.b),
+      rotate: degrees(operation.rotation),
+    });
+
+    if (operation.kind === 'credit') {
+      addCreditLink(document, page, operation);
+    }
+    return;
+  }
+
   const width = font.widthOfTextAtSize(operation.text, operation.size);
   page.drawText(operation.text, {
     x: operation.center.x - width / 2,
@@ -217,4 +280,30 @@ function drawOperation(
     font,
     color: rgb(operation.color.r, operation.color.g, operation.color.b),
   });
+}
+
+function addCreditLink(
+  document: PDFDocument,
+  page: PDFPage,
+  operation: SheetCreditOperation,
+) {
+  const { context } = document;
+  const link = context.obj({
+    Type: PDFName.of('Annot'),
+    Subtype: PDFName.of('Link'),
+    Rect: [
+      operation.linkRect.x,
+      operation.linkRect.y,
+      operation.linkRect.x + operation.linkRect.width,
+      operation.linkRect.y + operation.linkRect.height,
+    ],
+    Border: [0, 0, 0],
+    A: context.obj({
+      Type: PDFName.of('Action'),
+      S: PDFName.of('URI'),
+      URI: PDFString.of(operation.url),
+    }),
+  });
+
+  page.node.addAnnot(context.register(link));
 }

@@ -70,7 +70,7 @@
 
 ## 010 Final PDF
 
-**Done.** Two-page blue-then-red A4 PDF export with optional cut marks, actual-size instructions, readiness-linked fixes and local download is implemented and verified; physical print acceptance, viewer font substitution and memory checks on real large photos remain pending for 011; see [status](../status.md).
+**Done.** Two-page blue-then-red A4 PDF export with optional cut marks, actual-size instructions, readiness-linked fixes, editable title bar, side-colored grid option, preview-header side switch, vertical linked credit line and local download is implemented and verified; physical print acceptance, viewer font substitution, credit-link behavior in a desktop viewer and memory checks on real large photos remain pending for 011; see [status](../status.md).
 
 - **Needs 009.** Reuse calibration adapter, scene, font metrics, crop renderer and readiness checks. Add optional cut marks, actual-size instructions and local download. Exclude project persistence.
 - **Accept** incomplete work links to fixes and complete work produces blue then red pages with matching previews. Run full PDF matrix and browser download tests including low resolution and failed export recovery. Inspect accents, orientation and image detail. Watch peak memory and font substitution.

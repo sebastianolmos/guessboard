@@ -7,6 +7,7 @@ import {
   PDFNumber,
   PDFRawStream,
   PDFRef,
+  PDFString,
   decodePDFRawStream,
 } from 'pdf-lib';
 import { expect, test, type Page } from '@playwright/test';
@@ -15,6 +16,23 @@ const BLUE_SECRET_FIRST = 21;
 const RED_SECRET_FIRST = 4;
 const BASE_LINE_COUNT = 3 * 8 * 4 + 2 * (12 * 2 + 13);
 const CUT_MARK_COUNT = 8;
+const SHEET_CREDIT_URL = 'https://solmos.dev';
+const CREDIT_TEXT = `© ${new Date().getFullYear()} · Creado por solmos.dev`;
+
+async function expectCreditLinkAnnotation(
+  document: PDFDocument,
+  pageIndex: number,
+) {
+  const annotations = document.getPages()[pageIndex]!.node.Annots();
+  expect(annotations?.size()).toBe(1);
+  const annotation = annotations!.lookup(0, PDFDict);
+  expect(annotation.get(PDFName.of('Subtype'))?.toString()).toBe('/Link');
+  const action = annotation.lookup(PDFName.of('A'), PDFDict);
+  expect(action.get(PDFName.of('S'))?.toString()).toBe('/URI');
+  expect(action.lookup(PDFName.of('URI'), PDFString).decodeText()).toBe(
+    SHEET_CREDIT_URL,
+  );
+}
 
 async function createSolidPng(
   page: Page,
@@ -453,8 +471,11 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
     const parsed = parsePdfContent(
       await extractPageContent(plainDocument, pageIndex),
     );
-    expect(parsed.texts).toHaveLength(48);
+    expect(parsed.texts).toHaveLength(50);
+    expect(parsed.texts[48]).toBe('GuessBoard');
+    expect(parsed.texts[49]).toBe(CREDIT_TEXT);
     expect(parsed.lineCount).toBe(BASE_LINE_COUNT);
+    await expectCreditLinkAnnotation(plainDocument, pageIndex);
     expect(parsed.texts[0]).toBe('P02');
     expect(parsed.texts[1]).toBe('José Peña');
     expect(parsed.texts[2]).toBe('P03');
@@ -590,6 +611,128 @@ test('renders orientation, image detail, low resolution and zoom-out white margi
       (image.width === 301 && image.height === 274) ||
         (image.width === 244 && image.height === 239),
     ).toBe(true);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('customizes the title bar and side-colored grids from the collapsible options and header side button', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/guessboard/');
+  const png = await createSolidPng(page, 120, 120, '#0ea5e9');
+  const names = makeNames('R');
+  await importFiles(
+    page,
+    names.map((name) => ({
+      name: `${name}.png`,
+      mimeType: 'image/png',
+      buffer: png,
+    })),
+  );
+  await selectInOrder(page, names);
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+
+  const sheet = page.getByTestId('sheet-preview');
+  const titleBar = sheet.locator('[data-role="title-bar"]');
+  const titleBarBackground = sheet.locator(
+    '[data-role="title-bar-background"]',
+  );
+  const titleBarText = sheet.locator('[data-role="title-bar-text"]');
+  const firstBorderLine = sheet.locator('[data-role="border-line"]').first();
+
+  await expect(sheet).toHaveAttribute('data-side', 'blue');
+  await expect(titleBar).toHaveAttribute('data-side', 'blue');
+  await expect(titleBar).toHaveAttribute('data-title', 'GuessBoard');
+  await expect(titleBarText).toHaveText('GuessBoard');
+  await expect(titleBarBackground).toHaveAttribute('fill', 'rgb(37, 99, 235)');
+  await expect(firstBorderLine).toHaveAttribute('stroke', 'rgb(37, 99, 235)');
+  const creditLink = page.locator('[data-role="credit-link"]');
+  await expect(creditLink).toBeVisible();
+  await expect(creditLink).toHaveAttribute('href', SHEET_CREDIT_URL);
+  await expect(creditLink).toHaveAttribute('target', '_blank');
+  await expect(creditLink).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('[data-role="credit-text"]')).toHaveText(
+    CREDIT_TEXT,
+  );
+
+  await page.getByRole('button', { name: 'Cambiar a rojo' }).click();
+  await expect(sheet).toHaveAttribute('data-side', 'red');
+  await expect(
+    page.getByRole('button', { name: 'Cambiar a azul' }),
+  ).toBeVisible();
+  await expect(titleBar).toHaveAttribute('data-side', 'red');
+  await expect(titleBarBackground).toHaveAttribute('fill', 'rgb(220, 38, 38)');
+  await expect(firstBorderLine).toHaveAttribute('stroke', 'rgb(220, 38, 38)');
+
+  const details = page.locator('details', {
+    has: page.getByText('Opciones de la lámina'),
+  });
+  await expect(details).not.toHaveAttribute('open');
+  await page.getByText('Opciones de la lámina').click();
+  await expect(details).toHaveAttribute('open');
+  const titleBarOption = page.getByRole('checkbox', {
+    name: 'Mostrar barra de título',
+  });
+  const gridColorOption = page.getByRole('checkbox', {
+    name: 'Colorear líneas de la cuadrícula',
+  });
+  await expect(titleBarOption).toBeChecked();
+  await expect(gridColorOption).toBeChecked();
+
+  const titleInput = page.getByLabel('Título de la lámina');
+  await expect(titleInput).toHaveValue('GuessBoard');
+  await titleInput.fill('  Mundo de José  ');
+  await expect(titleBarText).toHaveText('Mundo de José');
+
+  await titleBarOption.uncheck();
+  await expect(titleBar).toHaveCount(0);
+  await expect(firstBorderLine).toHaveAttribute('stroke', 'rgb(220, 38, 38)');
+  await gridColorOption.uncheck();
+  await expect(firstBorderLine).toHaveAttribute('stroke', '#111827');
+
+  const plainBytes = await fetchSheetDownload(page);
+  const plainDocument = await PDFDocument.load(plainBytes);
+  const plainTexts = parsePdfContent(
+    await extractPageContent(plainDocument, 0),
+  ).texts;
+  expect(plainTexts).toHaveLength(49);
+  expect(plainTexts[48]).toBe(CREDIT_TEXT);
+  expect(plainTexts).not.toContain('Mundo de José');
+  await expectCreditLinkAnnotation(plainDocument, 0);
+
+  await titleBarOption.check();
+  await gridColorOption.check();
+  await expect(titleBar).toBeVisible();
+  await expect(titleBarBackground).toHaveAttribute('fill', 'rgb(220, 38, 38)');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const noOverflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth <= window.innerWidth &&
+      document.body.scrollWidth <= window.innerWidth,
+  );
+  expect(noOverflow).toBe(true);
+
+  const markedBytes = await fetchSheetDownload(page);
+  const markedDocument = await PDFDocument.load(markedBytes);
+  for (const pageIndex of [0, 1]) {
+    const parsed = parsePdfContent(
+      await extractPageContent(markedDocument, pageIndex),
+    );
+    expect(parsed.texts).toHaveLength(50);
+    expect(parsed.texts[48]).toBe('Mundo de José');
+    expect(parsed.texts[49]).toBe(CREDIT_TEXT);
+    await expectCreditLinkAnnotation(markedDocument, pageIndex);
   }
   expect(errors).toEqual([]);
 });

@@ -28,6 +28,16 @@ import {
   type LabelFitBlockerKind,
 } from '../domain/nameFit';
 import {
+  CREDIT_FONT_SIZE_PT,
+  SHEET_CREDIT_URL,
+  SHEET_SIDE_COLORS,
+  createSheetCreditText,
+  deriveSceneCreditTextRect,
+  deriveSceneTitleBarRect,
+  evaluateSheetTitle,
+  layoutTitleText,
+} from '../domain/sheetDrawing';
+import {
   createSheetScene,
   type SceneCell,
   type SceneGrid,
@@ -53,6 +63,11 @@ const SIDE_DESCRIPTIONS: Record<SheetSide, string> = {
   blue: 'azul',
   red: 'rojo',
 };
+const SHEET_INK_CSS = '#111827';
+
+function rgbToCss(color: { r: number; g: number; b: number }): string {
+  return `rgb(${Math.round(color.r * 255)}, ${Math.round(color.g * 255)}, ${Math.round(color.b * 255)})`;
+}
 
 interface SheetPreviewProps {
   side: SheetSide;
@@ -65,6 +80,10 @@ interface SheetPreviewProps {
   onCancelSelection: () => void;
   onDragStart: () => void;
   onDragCancel: () => void;
+  onToggleSide: () => void;
+  includeTitleBar: boolean;
+  colorGridLines: boolean;
+  title: string;
 }
 
 interface SheetGridProps {
@@ -159,9 +178,29 @@ export function SheetPreview({
   onCancelSelection,
   onDragStart,
   onDragCancel,
+  onToggleSide,
+  includeTitleBar,
+  colorGridLines,
+  title,
 }: SheetPreviewProps) {
   const scene = createSheetScene(GUESSBOARD_TEMPLATE, side, { main: slots });
   const sideDescription = SIDE_DESCRIPTIONS[side];
+  const otherSide: SheetSide = side === 'blue' ? 'red' : 'blue';
+  const otherSideDescription = SIDE_DESCRIPTIONS[otherSide];
+  const sideColor = SHEET_SIDE_COLORS[side];
+  const sideColorCss = rgbToCss(sideColor);
+  const gridLineColor = colorGridLines ? sideColorCss : SHEET_INK_CSS;
+  const titleBarRect = deriveSceneTitleBarRect(scene);
+  const titleFit = includeTitleBar
+    ? evaluateSheetTitle(title, titleBarRect)
+    : null;
+  const titleLayout =
+    titleFit?.fits && titleFit.fontSizePt !== null
+      ? layoutTitleText(titleBarRect, titleFit.fontSizePt)
+      : null;
+  const creditRect = deriveSceneCreditTextRect(scene);
+  const creditLayout = layoutTitleText(creditRect, CREDIT_FONT_SIZE_PT);
+  const creditText = createSheetCreditText();
   const [draggedPosition, setDraggedPosition] = useState<number | null>(null);
   const suppressClickUntilRef = useRef(0);
   const sensors = useSensors(
@@ -234,9 +273,18 @@ export function SheetPreview({
       <figure className={styles.sheetPreview}>
         <figcaption className={styles.sheetPreviewHeader}>
           <span className={styles.previewLabel}>Vista previa de la lámina</span>
-          <span className={styles.sheetCaption}>
-            Lado {sideDescription} · página {scene.page} de 2
-          </span>
+          <div className={styles.sheetPreviewSideMeta}>
+            <button
+              type="button"
+              className={styles.sheetSideQuickButton}
+              onClick={onToggleSide}
+            >
+              Cambiar a {otherSideDescription}
+            </button>
+            <span className={styles.sheetCaption}>
+              Lado {sideDescription} · página {scene.page} de 2
+            </span>
+          </div>
         </figcaption>
         <div className={styles.sheetFrame}>
           <svg
@@ -268,6 +316,63 @@ export function SheetPreview({
               stroke="#94a3b8"
               strokeWidth={0.2}
             />
+            {titleFit?.fits && titleLayout ? (
+              <g
+                data-role="title-bar"
+                data-side={side}
+                data-title={titleFit.text}
+              >
+                <rect
+                  data-role="title-bar-background"
+                  x={titleBarRect.x}
+                  y={titleBarRect.y}
+                  width={titleBarRect.width}
+                  height={titleBarRect.height}
+                  fill={sideColorCss}
+                />
+                <text
+                  data-role="title-bar-text"
+                  x={titleLayout.centerX}
+                  y={titleLayout.virtualBaselineY}
+                  transform={`rotate(-90 ${titleLayout.centerX} ${titleLayout.centerY})`}
+                  fontSize={titleLayout.fontSizeMm}
+                  textAnchor="middle"
+                  fontFamily={SHEET_FONT_FAMILY}
+                  fill="#ffffff"
+                >
+                  {titleFit.text}
+                </text>
+              </g>
+            ) : null}
+            <a
+              href={SHEET_CREDIT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-role="credit-link"
+              aria-label={`${creditText} — abrir ${SHEET_CREDIT_URL}`}
+            >
+              <rect
+                data-role="credit-link-hitbox"
+                x={creditRect.x}
+                y={creditRect.y}
+                width={creditRect.width}
+                height={creditRect.height}
+                fill="transparent"
+                pointerEvents="all"
+              />
+              <text
+                data-role="credit-text"
+                x={creditLayout.centerX}
+                y={creditLayout.virtualBaselineY}
+                transform={`rotate(-90 ${creditLayout.centerX} ${creditLayout.centerY})`}
+                fontSize={creditLayout.fontSizeMm}
+                textAnchor="middle"
+                fontFamily={SHEET_FONT_FAMILY}
+                fill={SHEET_INK_CSS}
+              >
+                {creditText}
+              </text>
+            </a>
             <SheetGrid
               grid={scene.main}
               characters={characters}
@@ -280,8 +385,8 @@ export function SheetPreview({
               characters={characters}
               images={images}
             />
-            <GridBorders grid={scene.main} />
-            <GridBorders grid={scene.secret} />
+            <GridBorders grid={scene.main} color={gridLineColor} />
+            <GridBorders grid={scene.secret} color={gridLineColor} />
           </svg>
         </div>
       </figure>
@@ -337,7 +442,7 @@ function SheetGrid({
   );
 }
 
-function GridBorders({ grid }: { grid: SceneGrid }) {
+function GridBorders({ grid, color }: { grid: SceneGrid; color: string }) {
   return (
     <g data-role="grid-borders" data-grid={grid.kind} aria-hidden="true">
       {grid.borderSegments.map((segment, index) => (
@@ -348,7 +453,7 @@ function GridBorders({ grid }: { grid: SceneGrid }) {
           y1={segment.start.y}
           x2={segment.end.x}
           y2={segment.end.y}
-          stroke="#111827"
+          stroke={color}
           strokeWidth={0.35}
           strokeLinecap="square"
         />

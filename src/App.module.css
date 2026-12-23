@@ -105,6 +105,8 @@
 
 .navButton:focus-visible,
 .sheetSideButton:focus-visible,
+.sheetSideQuickButton:focus-visible,
+.sheetOptionsSummary:focus-visible,
 .primaryButton:focus-visible,
 .secondaryButton:focus-visible,
 .dangerButton:focus-visible,
@@ -1025,9 +1027,70 @@
 .sheetPreviewHeader {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.sheetPreviewSideMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sheetSideQuickButton {
+  appearance: none;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.7rem;
+  border: 2px solid #93c5fd;
+  border-radius: 0.65rem;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sheetSideQuickButton:hover {
+  border-color: var(--accent-strong);
+  background: #dbeafe;
+}
+
+.sheetOptions {
+  padding: 0.75rem 1rem;
+  background: #f8fbff;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+.sheetOptionsSummary {
+  min-height: 2.25rem;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  border-radius: 0.5rem;
+}
+
+.sheetOptionsBody {
+  display: grid;
+  gap: 0.35rem;
+  padding-top: 0.75rem;
+}
+
+.sheetTitleField {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sheetTitleError {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #b91c1c;
 }
 
 .sheetFrame {

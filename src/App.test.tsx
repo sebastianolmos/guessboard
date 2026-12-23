@@ -2255,6 +2255,9 @@ describe('Sheet final export', () => {
       characters: harness.store.getState().characters,
       images: harness.store.getState().images,
       includeCutMarks: true,
+      includeTitleBar: true,
+      colorGridLines: true,
+      title: 'GuessBoard',
     });
     expect(mockedDownloadPdf).not.toHaveBeenCalled();
 
@@ -2318,6 +2321,147 @@ describe('Sheet final export', () => {
       screen.getByText(/^PDF descargado\. Imprime las dos páginas/),
     ).toBeInTheDocument();
     expect(mockedCreateSheetPdf).toHaveBeenCalledTimes(2);
+  }, 30_000);
+
+  it('shows title bar and side-colored grids by default and toggles them from the collapsible options', async () => {
+    await importNamesAndOpenSheet(readyNames, true);
+    const sheet = screen.getByTestId('sheet-preview');
+
+    expect(
+      screen.getByText('Opciones de la lámina').closest('details'),
+    ).not.toHaveAttribute('open');
+    fireEvent.click(screen.getByText('Opciones de la lámina'));
+    expect(
+      screen.getByText('Opciones de la lámina').closest('details'),
+    ).toHaveAttribute('open');
+
+    const titleBarOption = screen.getByRole('checkbox', {
+      name: 'Mostrar barra de título',
+    });
+    const gridColorOption = screen.getByRole('checkbox', {
+      name: 'Colorear líneas de la cuadrícula',
+    });
+    expect(titleBarOption).toBeChecked();
+    expect(gridColorOption).toBeChecked();
+
+    const currentYear = new Date().getFullYear();
+    const creditText = `© ${currentYear} · Creado por solmos.dev`;
+    const creditLink = screen.getByRole('link', {
+      name: /Creado por solmos\.dev/,
+    });
+    expect(creditLink).toHaveAttribute('href', 'https://solmos.dev');
+    expect(creditLink).toHaveAttribute('target', '_blank');
+    expect(creditLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(creditLink).toHaveTextContent(creditText);
+
+    const titleBar = () => sheet.querySelector('[data-role="title-bar"]');
+    const borderLine = () => sheet.querySelector('[data-role="border-line"]');
+
+    expect(titleBar()).toHaveAttribute('data-side', 'blue');
+    expect(titleBar()).toHaveAttribute('data-title', 'GuessBoard');
+    expect(
+      titleBar()!.querySelector('[data-role="title-bar-text"]'),
+    ).toHaveTextContent('GuessBoard');
+    expect(
+      titleBar()!.querySelector('[data-role="title-bar-background"]'),
+    ).toHaveAttribute('fill', 'rgb(37, 99, 235)');
+    expect(borderLine()).toHaveAttribute('stroke', 'rgb(37, 99, 235)');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a rojo' }));
+    expect(sheet).toHaveAttribute('data-side', 'red');
+    expect(
+      screen.getByRole('button', { name: 'Cambiar a azul' }),
+    ).toBeInTheDocument();
+    expect(titleBar()).toHaveAttribute('data-side', 'red');
+    expect(
+      titleBar()!.querySelector('[data-role="title-bar-background"]'),
+    ).toHaveAttribute('fill', 'rgb(220, 38, 38)');
+    expect(borderLine()).toHaveAttribute('stroke', 'rgb(220, 38, 38)');
+
+    fireEvent.click(titleBarOption);
+    expect(titleBar()).toBeNull();
+    expect(borderLine()).toHaveAttribute('stroke', 'rgb(220, 38, 38)');
+    fireEvent.click(gridColorOption);
+    expect(borderLine()).toHaveAttribute('stroke', '#111827');
+    expect(titleBar()).toBeNull();
+
+    const pdfBytes = new Uint8Array([37, 80, 68, 70]);
+    mockedCreateSheetPdf.mockResolvedValue(pdfBytes);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    );
+    await waitFor(() => {
+      expect(mockedDownloadPdf).toHaveBeenCalledWith(
+        pdfBytes,
+        'guessboard-lamina.pdf',
+      );
+    });
+    expect(mockedCreateSheetPdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        includeTitleBar: false,
+        colorGridLines: false,
+        title: 'GuessBoard',
+      }),
+    );
+  }, 30_000);
+
+  it('edits and validates the sheet title and sends it to the final export', async () => {
+    await importNamesAndOpenSheet(readyNames, true);
+    const pdfBytes = new Uint8Array([37, 80, 68, 70]);
+    mockedCreateSheetPdf.mockResolvedValue(pdfBytes);
+    const titleInput = screen.getByLabelText('Título de la lámina');
+
+    expect(titleInput).toHaveValue('GuessBoard');
+    fireEvent.change(titleInput, { target: { value: 'Animales' } });
+    expect(
+      screen
+        .getByTestId('sheet-preview')
+        .querySelector('[data-role="title-bar-text"]'),
+    ).toHaveTextContent('Animales');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    );
+    await waitFor(() => {
+      expect(mockedCreateSheetPdf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          includeTitleBar: true,
+          colorGridLines: true,
+          title: 'Animales',
+        }),
+      );
+    });
+
+    const longTitle =
+      'Alejandra Maximiliana de la Fuente de la Casa de los Niños y Amigos';
+    fireEvent.change(titleInput, { target: { value: longTitle } });
+    expect(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'El título no cabe en la barra',
+    );
+    expect(
+      screen.getByText(
+        /^La descarga se habilita cuando el título de la lámina es imprimible/,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir título' }));
+    expect(titleInput).toHaveFocus();
+
+    fireEvent.click(screen.getByText('Opciones de la lámina'));
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Mostrar barra de título' }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Descargar lámina PDF' }),
+    ).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen
+        .getByTestId('sheet-preview')
+        .querySelector('[data-role="title-bar"]'),
+    ).toBeNull();
   }, 30_000);
 });
 

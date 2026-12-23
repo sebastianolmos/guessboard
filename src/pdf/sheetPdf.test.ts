@@ -3,8 +3,10 @@ import {
   PDFDict,
   PDFDocument,
   PDFName,
+  PDFNumber,
   PDFRawStream,
   PDFRef,
+  PDFString,
   decodePDFRawStream,
 } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
@@ -19,12 +21,20 @@ import { createSheetScene } from '../domain/scene';
 import { createMainSlots, swapSlots } from '../domain/session';
 import {
   CUT_MARK_THICKNESS_MM,
+  DEFAULT_SHEET_TITLE,
+  SHEET_CREDIT_URL,
   SHEET_EXPORT_SIDES,
+  SHEET_SIDE_COLORS,
   SheetExportNotReadyError,
+  SheetTitleNotReadyError,
   buildSheetDrawing,
+  createSheetCreditText,
+  deriveSceneTitleBarRect,
+  type SheetCreditOperation,
   type SheetImageOperation,
   type SheetLabelOperation,
   type SheetLineOperation,
+  type SheetTitleOperation,
 } from '../domain/sheetDrawing';
 import type { CharacterRecord, ImageRecord } from '../domain/session';
 import { GUESSBOARD_TEMPLATE } from '../domain/template';
@@ -112,6 +122,7 @@ interface ParsedLine {
   x2: number;
   y2: number;
   thickness: number;
+  color: [number, number, number];
 }
 
 interface ParsedRectangle {
@@ -270,12 +281,18 @@ function parseContent(content: string): ParsedContent {
       .map(Number);
     const end = lineTo.slice(0, -2).trim().split(/\s+/).map(Number);
 
+    const colorLine = block.find((line) => line.endsWith(' RG'));
+    const colorValues = colorLine
+      ? colorLine.slice(0, -3).trim().split(/\s+/).map(Number)
+      : [0, 0, 0];
+
     result.lines.push({
       x1: start[0]!,
       y1: start[1]!,
       x2: end[0]!,
       y2: end[1]!,
       thickness: borderThickness,
+      color: [colorValues[0] ?? 0, colorValues[1] ?? 0, colorValues[2] ?? 0],
     });
   }
 
@@ -458,18 +475,26 @@ describe('final sheet PDF adapter', () => {
         (operation): operation is SheetLineOperation =>
           operation.kind === 'line',
       );
+      const expectedTitle = operations.find(
+        (operation): operation is SheetTitleOperation =>
+          operation.kind === 'title',
+      );
+      const expectedCredit = operations.find(
+        (operation): operation is SheetCreditOperation =>
+          operation.kind === 'credit',
+      )!;
       const parsed = parseContent(
         await extractPageContent(document, pageIndex),
       );
       expect(parsed.images).toHaveLength(48);
-      expect(parsed.texts).toHaveLength(48);
+      expect(parsed.texts).toHaveLength(50);
       expect(parsed.lines).toHaveLength(expectedLines.length);
       expect(parsed.lines.length).toBe(
         scene.main.borderSegments.length +
           scene.secret.borderSegments.length +
           8,
       );
-      expect(parsed.rectangles).toHaveLength(1);
+      expect(parsed.rectangles).toHaveLength(2);
 
       expectClose(parsed.rectangles[0]!.x, transform.toPdfRect(scene.sheet).x);
       expectClose(parsed.rectangles[0]!.y, transform.toPdfRect(scene.sheet).y);
@@ -481,6 +506,11 @@ describe('final sheet PDF adapter', () => {
         parsed.rectangles[0]!.height,
         transform.toPdfRect(scene.sheet).height,
       );
+      const titleRect = transform.toPdfRect(deriveSceneTitleBarRect(scene));
+      expectClose(parsed.rectangles[1]!.x, titleRect.x);
+      expectClose(parsed.rectangles[1]!.y, titleRect.y);
+      expectClose(parsed.rectangles[1]!.width, titleRect.width);
+      expectClose(parsed.rectangles[1]!.height, titleRect.height);
 
       for (const [index, expected] of expectedImages.entries()) {
         const actual = parsed.images[index]!;
@@ -506,6 +536,9 @@ describe('final sheet PDF adapter', () => {
         expectClose(actual.x2, expected.end.x);
         expectClose(actual.y2, expected.end.y);
         expectClose(actual.thickness, expected.thickness);
+        expectClose(actual.color[0], expected.color.r);
+        expectClose(actual.color[1], expected.color.g);
+        expectClose(actual.color[2], expected.color.b);
       }
 
       for (const line of parsed.lines.slice(expectedLines.length - 8)) {
@@ -536,6 +569,43 @@ describe('final sheet PDF adapter', () => {
           expect(value).toBeLessThanOrEqual(mmToPt(210));
         }
       }
+
+      expect(expectedTitle).toBeDefined();
+      const parsedTitle = parsed.texts[48]!;
+      expect(parsedTitle.text).toBe(expectedTitle!.text);
+      expect(Math.abs(parsedTitle.matrix[0]!)).toBeLessThan(0.001);
+      expect(Math.abs(parsedTitle.matrix[1]!)).toBeGreaterThan(0.5);
+      expect(Math.abs(parsedTitle.matrix[2]!)).toBeGreaterThan(0.5);
+      expect(Math.abs(parsedTitle.matrix[3]!)).toBeLessThan(0.001);
+      const parsedCredit = parsed.texts[49]!;
+      expect(parsedCredit.text).toBe(createSheetCreditText());
+      expect(parsedCredit.text).toContain('Creado por solmos.dev');
+      expect(Math.abs(parsedCredit.matrix[1]!)).toBeGreaterThan(0.5);
+      expect(Math.abs(parsedCredit.matrix[2]!)).toBeGreaterThan(0.5);
+
+      const annotations = page.node.Annots();
+      expect(annotations?.size()).toBe(1);
+      const annotation = annotations!.lookup(0, PDFDict);
+      expect(annotation.get(PDFName.of('Subtype'))?.toString()).toBe('/Link');
+      const annotationRect = annotation
+        .lookup(PDFName.of('Rect'), PDFArray)
+        .asArray()
+        .map((value) => (value as PDFNumber).asNumber());
+      expectClose(annotationRect[0]!, expectedCredit.linkRect.x);
+      expectClose(annotationRect[1]!, expectedCredit.linkRect.y);
+      expectClose(
+        annotationRect[2]!,
+        expectedCredit.linkRect.x + expectedCredit.linkRect.width,
+      );
+      expectClose(
+        annotationRect[3]!,
+        expectedCredit.linkRect.y + expectedCredit.linkRect.height,
+      );
+      const action = annotation.lookup(PDFName.of('A'), PDFDict);
+      expect(action.get(PDFName.of('S'))?.toString()).toBe('/URI');
+      expect(action.lookup(PDFName.of('URI'), PDFString).decodeText()).toBe(
+        SHEET_CREDIT_URL,
+      );
 
       const normalizedNames = parsed.texts.map((text) => text.text);
       expect(
@@ -580,6 +650,100 @@ describe('final sheet PDF adapter', () => {
       plainScene.main.borderSegments.length +
         plainScene.secret.borderSegments.length,
     );
+    for (const line of plainLines) {
+      expectClose(line.color[0], SHEET_SIDE_COLORS.blue.r);
+      expectClose(line.color[1], SHEET_SIDE_COLORS.blue.g);
+      expectClose(line.color[2], SHEET_SIDE_COLORS.blue.b);
+    }
+  });
+
+  it('applies title bar and grid color options and rejects an unprintable title before rendering', async () => {
+    const fixture = makeFixture();
+    const renderer = makeRenderer();
+    const defaults = await createSheetPdf({
+      slots: fixture.slots,
+      characters: fixture.characters,
+      images: fixture.images,
+      renderImage: renderer.renderImage,
+      title: '  Mundo de José  ',
+    });
+    const defaultDocument = await PDFDocument.load(defaults);
+    for (const [pageIndex, side] of SHEET_EXPORT_SIDES.entries()) {
+      const parsed = parseContent(
+        await extractPageContent(defaultDocument, pageIndex),
+      );
+      expect(parsed.texts).toHaveLength(50);
+      expect(parsed.texts[48]!.text).toBe('Mundo de José');
+      expect(parsed.texts[49]!.text).toBe(createSheetCreditText());
+      const sideColor = SHEET_SIDE_COLORS[side];
+      const scene = createSheetScene(GUESSBOARD_TEMPLATE, side, {
+        main: fixture.slots,
+      });
+      const borderCount =
+        scene.main.borderSegments.length + scene.secret.borderSegments.length;
+      expect(parsed.lines).toHaveLength(borderCount);
+      for (const line of parsed.lines) {
+        expectClose(line.color[0], sideColor.r);
+        expectClose(line.color[1], sideColor.g);
+        expectClose(line.color[2], sideColor.b);
+      }
+    }
+
+    const plainRenderer = makeRenderer();
+    const plain = await createSheetPdf({
+      slots: fixture.slots,
+      characters: fixture.characters,
+      images: fixture.images,
+      renderImage: plainRenderer.renderImage,
+      includeTitleBar: false,
+      colorGridLines: false,
+    });
+    const plainDocumentResult = await PDFDocument.load(plain);
+    for (const pageIndex of [0, 1]) {
+      const parsed = parseContent(
+        await extractPageContent(plainDocumentResult, pageIndex),
+      );
+      expect(parsed.texts).toHaveLength(49);
+      expect(parsed.texts[48]!.text).toBe(createSheetCreditText());
+      expect(parsed.rectangles).toHaveLength(1);
+      const plainPage = plainDocumentResult.getPages()[pageIndex]!;
+      const annotations = plainPage.node.Annots();
+      expect(annotations?.size()).toBe(1);
+      const annotation = annotations!.lookup(0, PDFDict);
+      const action = annotation.lookup(PDFName.of('A'), PDFDict);
+      expect(action.lookup(PDFName.of('URI'), PDFString).decodeText()).toBe(
+        SHEET_CREDIT_URL,
+      );
+      for (const line of parsed.lines) {
+        expectClose(line.color[0], 0);
+        expectClose(line.color[1], 0);
+        expectClose(line.color[2], 0);
+      }
+    }
+    expect(plainRenderer.calls).toHaveLength(48);
+
+    const invalidRenderer = makeRenderer();
+    await expect(
+      createSheetPdf({
+        slots: fixture.slots,
+        characters: fixture.characters,
+        images: fixture.images,
+        renderImage: invalidRenderer.renderImage,
+        title: '   ',
+      }),
+    ).rejects.toBeInstanceOf(SheetTitleNotReadyError);
+    expect(invalidRenderer.renderImage).not.toHaveBeenCalled();
+
+    const ignoredTitle = await createSheetPdf({
+      slots: fixture.slots,
+      characters: fixture.characters,
+      images: fixture.images,
+      renderImage: makeRenderer().renderImage,
+      includeTitleBar: false,
+      title: '   ',
+    });
+    expect((await PDFDocument.load(ignoredTitle)).getPageCount()).toBe(2);
+    expect(DEFAULT_SHEET_TITLE).toBe('GuessBoard');
   });
 
   it('exports low resolution images with reduced pixel dimensions and fixed physical bounds', async () => {
