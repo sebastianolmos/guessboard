@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import styles from './App.module.css';
 import { EditorView } from './components/EditorView';
 import { GalleryView } from './components/GalleryView';
+import { SessionDraftStatus } from './components/SessionDraftStatus';
 import { SheetView } from './components/SheetView';
 import {
   MAIN_SLOT_COUNT,
@@ -44,6 +45,38 @@ export default function App({ store }: AppProps = {}) {
 
   const activeStore = store ?? ownedStore;
 
+  useEffect(() => {
+    if (!activeStore) {
+      return;
+    }
+
+    void activeStore.getState().hydrateDraft();
+  }, [activeStore]);
+
+  useEffect(() => {
+    if (!activeStore) {
+      return undefined;
+    }
+
+    function handlePageHide() {
+      void activeStore?.getState().flushDraftSave();
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'hidden') {
+        void activeStore?.getState().flushDraftSave();
+      }
+    }
+
+    window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeStore]);
+
   if (!activeStore) {
     return null;
   }
@@ -58,15 +91,20 @@ export default function App({ store }: AppProps = {}) {
 function SessionShell() {
   const activeView = useSessionStore((state) => state.activeView);
   const setActiveView = useSessionStore((state) => state.setActiveView);
+  const sessionHydrated = useSessionStore((state) => state.sessionHydrated);
+  const draftStatus = useSessionStore((state) => state.draftStatus);
   const slots = useSessionStore((state) => state.slots);
   const hasSessionWork = useSessionStore(
+    (state) => Object.keys(state.characters).length > 0,
+  );
+  const hasInFlightWork = useSessionStore(
     (state) =>
-      Object.keys(state.characters).length > 0 ||
       state.importReport.some(
         (item) => item.status === 'queued' || item.status === 'processing',
-      ) ||
-      Object.keys(state.pendingReplacements).length > 0,
+      ) || Object.keys(state.pendingReplacements).length > 0,
   );
+  const shouldWarnBeforeUnload =
+    hasInFlightWork || (hasSessionWork && draftStatus !== 'saved');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousViewRef = useRef(activeView);
   const selectedCount = getSelectedCount(slots);
@@ -79,7 +117,7 @@ function SessionShell() {
   }, [activeView]);
 
   useEffect(() => {
-    if (!hasSessionWork) {
+    if (!shouldWarnBeforeUnload) {
       return;
     }
 
@@ -90,7 +128,7 @@ function SessionShell() {
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasSessionWork]);
+  }, [shouldWarnBeforeUnload]);
 
   return (
     <main className={styles.shell}>
@@ -130,13 +168,26 @@ function SessionShell() {
           ))}
         </nav>
 
-        {activeView === 'gallery' ? (
-          <GalleryView headingRef={headingRef} />
-        ) : null}
-        {activeView === 'editor' ? (
-          <EditorView headingRef={headingRef} />
-        ) : null}
-        {activeView === 'sheet' ? <SheetView headingRef={headingRef} /> : null}
+        {!sessionHydrated ? (
+          <section className={styles.panel} aria-live="polite">
+            <p className={styles.sectionText}>
+              Recuperando la sesión guardada en este dispositivo…
+            </p>
+          </section>
+        ) : (
+          <>
+            <SessionDraftStatus />
+            {activeView === 'gallery' ? (
+              <GalleryView headingRef={headingRef} />
+            ) : null}
+            {activeView === 'editor' ? (
+              <EditorView headingRef={headingRef} />
+            ) : null}
+            {activeView === 'sheet' ? (
+              <SheetView headingRef={headingRef} />
+            ) : null}
+          </>
+        )}
       </div>
     </main>
   );

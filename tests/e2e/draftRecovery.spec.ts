@@ -1,0 +1,224 @@
+import { readFile } from 'node:fs/promises';
+import { PDFDocument } from 'pdf-lib';
+import { expect, test, type Page } from '@playwright/test';
+
+async function createCanvasImage(
+  page: Page,
+  width: number,
+  height: number,
+  color: string,
+): Promise<Buffer> {
+  const dataUrl = await page.evaluate(
+    ({ width, height, color }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+
+      if (!context) {
+        throw new Error('Canvas 2D context unavailable.');
+      }
+
+      context.fillStyle = color;
+      context.fillRect(0, 0, width, height);
+      return canvas.toDataURL('image/png');
+    },
+    { width, height, color },
+  );
+  const encoded = dataUrl.split(',')[1];
+
+  if (!encoded) {
+    throw new Error('Image data URL was empty.');
+  }
+
+  return Buffer.from(encoded, 'base64');
+}
+
+async function importImages(
+  page: Page,
+  images: readonly {
+    name: string;
+    color: string;
+  }[],
+) {
+  const files = [];
+
+  for (const image of images) {
+    files.push({
+      name: `${image.name}.png`,
+      mimeType: 'image/png',
+      buffer: await createCanvasImage(page, 600, 400, image.color),
+    });
+  }
+
+  await page.locator('input[type="file"][multiple]').setInputFiles(files);
+  await expect(
+    page.getByText(
+      `Importación terminada: ${images.length} ${
+        images.length === 1 ? 'añadida' : 'añadidas'
+      }.`,
+    ),
+  ).toBeVisible({ timeout: 30_000 });
+}
+
+function navigation(page: Page) {
+  return page.getByRole('navigation', { name: 'Vistas de GuessBoard' });
+}
+
+test('autosaves locally, restores after reload and can discard the draft', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/guessboard/');
+  const names = Array.from(
+    { length: 24 },
+    (_, index) => `P${String(index + 1).padStart(2, '0')}`,
+  );
+  const png = await createCanvasImage(page, 600, 400, '#16a34a');
+  await page.locator('input[type="file"][multiple]').setInputFiles(
+    names.map((name) => ({
+      name: `${name}.png`,
+      mimeType: 'image/png',
+      buffer: png,
+    })),
+  );
+  await expect(
+    page.getByText('Importación terminada: 24 añadidas.'),
+  ).toBeVisible({ timeout: 30_000 });
+
+  for (const name of names) {
+    await page.getByRole('button', { name: `Seleccionar a ${name}` }).click();
+  }
+
+  await navigation(page).getByRole('button', { name: 'Editor' }).click();
+  await page.getByRole('button', { name: 'Posición 1: P01' }).click();
+  await page.getByLabel('Nombre completo').fill('José Peña');
+  await page.getByLabel('Zoom').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+
+  const sheet = page.getByTestId('sheet-preview');
+  await sheet.locator('[data-cell-kind="main"][data-cell-index="0"]').click();
+  await sheet.locator('[data-cell-kind="main"][data-cell-index="1"]').click();
+  await page.getByRole('button', { name: 'Lado rojo' }).click();
+  await page.getByLabel('Título de la lámina').fill('Animales');
+  await page.getByText('Opciones de la lámina').click();
+  await page
+    .getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' })
+    .uncheck();
+  await page.getByRole('checkbox', { name: 'Incluir marcas de corte' }).check();
+  await expect(
+    page.getByText('Borrador guardado en este dispositivo.'),
+  ).toBeVisible();
+
+  await page.reload();
+
+  await expect(
+    page.getByText('Sesión recuperada de este dispositivo.'),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Borrador guardado en este dispositivo.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Lámina' }),
+  ).toBeVisible();
+  await expect(sheet).toHaveAttribute('data-side', 'red');
+  await expect(
+    page.getByText('24 de 24 personajes seleccionados'),
+  ).toBeVisible();
+  await expect(page.getByLabel('Título de la lámina')).toHaveValue('Animales');
+  await page.getByText('Opciones de la lámina').click();
+  await expect(
+    page.getByRole('checkbox', { name: 'Colorear líneas de la cuadrícula' }),
+  ).not.toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
+  ).toBeChecked();
+  await expect(sheet.locator('[data-role="title-bar-text"]')).toHaveText(
+    'Animales',
+  );
+  const positionTwoMain = sheet.locator(
+    '[data-cell-kind="main"][data-cell-index="1"]',
+  );
+  await expect(positionTwoMain.locator('[data-role="label-text"]')).toHaveText(
+    'José Peña',
+  );
+  await expect(
+    positionTwoMain.locator('[data-role="cell-image"]'),
+  ).toBeVisible();
+  await page.waitForFunction(() =>
+    Array.from(
+      document.querySelectorAll('[data-role="cell-image"] image'),
+    ).every(
+      (image) => image.getAttribute('href')?.startsWith('blob:') ?? false,
+    ),
+  );
+
+  const downloadPromise = page.waitForEvent('download');
+  await expect(
+    page.getByRole('button', { name: 'Descargar lámina PDF' }),
+  ).toBeEnabled();
+  await page.getByRole('button', { name: 'Descargar lámina PDF' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('guessboard-lamina.pdf');
+  const path = await download.path();
+  expect(path).not.toBeNull();
+  const pdfBytes = await readFile(path!);
+  const pdfDocument = await PDFDocument.load(pdfBytes);
+  expect(pdfDocument.getPageCount()).toBe(2);
+
+  await page.getByRole('button', { name: 'Empezar una sesión nueva' }).click();
+  await page.getByRole('button', { name: 'Borrar borrador y empezar' }).click();
+
+  await expect(
+    page.getByText('Sesión recuperada de este dispositivo.'),
+  ).toHaveCount(0);
+  await expect(page.getByText('0 / 24')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Galería' }),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Galería' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Sesión recuperada de este dispositivo.'),
+  ).toHaveCount(0);
+  await expect(page.getByText('0 / 24')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('works in memory with a clear warning when browser draft storage is unavailable', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'indexedDB', {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await page.goto('/guessboard/');
+  await importImages(page, [{ name: 'foto', color: '#16a34a' }]);
+  await page.getByRole('button', { name: 'Seleccionar a foto' }).click();
+
+  await expect(
+    page.getByText(
+      'Este navegador no permite guardar el borrador; si recargas la página se perderá el trabajo.',
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'foto' }),
+  ).toBeVisible();
+});

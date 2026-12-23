@@ -65,6 +65,7 @@ function makeFixture(
       width: 1200,
       height: 800,
       original: new Blob([`imagen-${suffix}`], { type: 'image/jpeg' }),
+      thumbnail: new Blob([`miniatura-${suffix}`], { type: 'image/jpeg' }),
       thumbnailUrl: `blob:${imageId}`,
       ...imageOverrides(index),
     };

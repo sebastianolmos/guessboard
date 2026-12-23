@@ -92,7 +92,7 @@
 
 ## 014 Local projects
 
-- **Needs 012.** Reuse session records and original files for versioned local save/open. Evaluate JSZip and Zod. Exclude cloud sync.
+- **Needs 012.** Reuse session records and original files for versioned local save/open. Evaluate JSZip and Zod. Exclude cloud sync. The temporary IndexedDB autosave/recovery draft delivered in 010.1 is a separate lightweight session safety net; named archives and `.guessboard` import/export remain part of this increment.
 - **Accept** exact round trips of drafts, selection, layout, template, names and framing. Test malformed, oversized and incompatible archives without losing active work. Manually reopen and compare output. Set resource and migration policies before freezing the format.
 
 ## 015 Extended formats

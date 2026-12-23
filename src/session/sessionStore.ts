@@ -4,6 +4,7 @@ import {
   decodeImageFile,
   type DecodedImage,
 } from '../browser/imageDecoder';
+import { getDefaultSessionDraftStorage } from '../browser/sessionDraftStorage';
 import {
   createThumbnailUrl as defaultCreateThumbnailUrl,
   revokeThumbnailUrl as defaultRevokeThumbnailUrl,
@@ -37,9 +38,23 @@ import {
   type PendingReplacement,
   type ViewId,
 } from '../domain/session';
+import {
+  SESSION_DRAFT_SAVE_DEBOUNCE_MS,
+  createSessionDraftSnapshot,
+  validateSessionDraft,
+  type SessionDraftAsset,
+  type SessionDraftStorage,
+  type StoredSessionDraft,
+} from '../domain/sessionDraft';
+import {
+  DEFAULT_COLOR_GRID_LINES,
+  DEFAULT_INCLUDE_TITLE_BAR,
+  DEFAULT_SHEET_TITLE,
+} from '../domain/sheetDrawing';
 import { GUESSBOARD_TEMPLATE, type SheetSide } from '../domain/template';
 
 export const DECODE_CONCURRENCY = 3;
+export type DraftStatus = 'unavailable' | 'idle' | 'saving' | 'saved' | 'error';
 
 interface DecodePool {
   run: <T>(task: () => Promise<T>) => Promise<T>;
@@ -92,6 +107,7 @@ export interface SessionDependencies {
   createThumbnailUrl: (thumbnail: Blob) => string;
   revokeThumbnailUrl: (url: string) => void;
   createId: (prefix: string) => string;
+  draftStorage?: SessionDraftStorage | null;
 }
 
 export interface SessionState {
@@ -103,12 +119,30 @@ export interface SessionState {
   activeView: ViewId;
   activeCharacterId: string | null;
   visibleSide: SheetSide;
+  includeCutMarks: boolean;
+  includeTitleBar: boolean;
+  colorGridLines: boolean;
+  sheetTitle: string;
   importReport: ImportReportItem[];
   pendingReplacements: Record<string, PendingReplacement>;
   characterErrors: Record<string, string>;
   selectionNotice: string | null;
+  sessionHydrated: boolean;
+  draftStatus: DraftStatus;
+  draftSavedAt: number | null;
+  draftRecovered: boolean;
+  draftError: string | null;
   setActiveView: (view: ViewId) => void;
   setVisibleSide: (side: SheetSide) => void;
+  setIncludeCutMarks: (value: boolean) => void;
+  setIncludeTitleBar: (value: boolean) => void;
+  setColorGridLines: (value: boolean) => void;
+  setSheetTitle: (title: string) => void;
+  hydrateDraft: () => Promise<void>;
+  flushDraftSave: () => Promise<void>;
+  retryDraftSave: () => void;
+  discardDraft: () => Promise<void>;
+  dismissDraftRecovery: () => void;
   importFiles: (files: readonly File[]) => Promise<void>;
   selectCharacter: (characterId: string) => void;
   deselectCharacter: (characterId: string) => void;
@@ -130,7 +164,7 @@ export interface SessionState {
 
 export type SessionStore = StoreApi<SessionState>;
 
-const defaultDependencies: SessionDependencies = {
+const defaultDependencies: Omit<SessionDependencies, 'draftStorage'> = {
   decodeImage: decodeImageFile,
   createThumbnailUrl: defaultCreateThumbnailUrl,
   revokeThumbnailUrl: defaultRevokeThumbnailUrl,
@@ -148,10 +182,25 @@ function defaultCreateId(prefix: string): string {
 export function createSessionStore(
   overrides: Partial<SessionDependencies> = {},
 ): SessionStore {
-  const dependencies = { ...defaultDependencies, ...overrides };
+  const { draftStorage: overrideDraftStorage, ...dependencyOverrides } =
+    overrides;
+  const dependencies = { ...defaultDependencies, ...dependencyOverrides };
+  const draftStorage =
+    overrideDraftStorage !== undefined
+      ? overrideDraftStorage
+      : getDefaultSessionDraftStorage();
 
-  return createStore<SessionState>((set, get) => {
+  return createStore<SessionState>((set, get, api) => {
     let closed = false;
+    let hydrated = draftStorage === null;
+    let suppressPersistence = false;
+    let relevantVersion = 0;
+    let persistedVersion = 0;
+    let persistenceEpoch = 0;
+    let persistInFlight: Promise<void> | null = null;
+    let persistTimer: ReturnType<typeof setTimeout> | null = null;
+    let hydratePromise: Promise<void> | null = null;
+    const knownAssets = new Map<string, { original: Blob; thumbnail: Blob }>();
     const decodePool = createDecodePool(DECODE_CONCURRENCY);
 
     function omitKey<T>(
@@ -243,6 +292,489 @@ export function createSessionStore(
       });
     }
 
+    function getDraftErrorMessage(
+      error: unknown,
+      mode: 'load' | 'save' | 'discard',
+    ): string {
+      const name =
+        typeof error === 'object' &&
+        error !== null &&
+        'name' in error &&
+        typeof (error as { name?: unknown }).name === 'string'
+          ? (error as { name: string }).name
+          : '';
+
+      if (
+        name === 'QuotaExceededError' ||
+        (error instanceof Error && /quota/i.test(error.message))
+      ) {
+        return 'No se pudo guardar el borrador: el almacenamiento del navegador está lleno. La sesión actual sigue disponible, pero recargar puede perder los cambios.';
+      }
+
+      if (mode === 'load') {
+        return 'No se pudo leer el borrador guardado en este dispositivo; se ha iniciado una sesión nueva.';
+      }
+
+      if (mode === 'discard') {
+        return 'No se pudo descartar el borrador guardado. Inténtalo de nuevo.';
+      }
+
+      return 'No se pudo guardar el borrador en este dispositivo. La sesión actual sigue disponible; puedes reintentar el guardado.';
+    }
+
+    function hasDraftChanges(
+      next: SessionState,
+      previous: SessionState,
+    ): boolean {
+      return (
+        next.images !== previous.images ||
+        next.characters !== previous.characters ||
+        next.slots !== previous.slots ||
+        next.activeView !== previous.activeView ||
+        next.activeCharacterId !== previous.activeCharacterId ||
+        next.visibleSide !== previous.visibleSide ||
+        next.includeCutMarks !== previous.includeCutMarks ||
+        next.includeTitleBar !== previous.includeTitleBar ||
+        next.colorGridLines !== previous.colorGridLines ||
+        next.sheetTitle !== previous.sheetTitle
+      );
+    }
+
+    function cancelScheduledPersist(): void {
+      if (persistTimer !== null) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+    }
+
+    function schedulePersist(): void {
+      if (closed || !hydrated || !draftStorage || suppressPersistence) {
+        return;
+      }
+
+      relevantVersion += 1;
+
+      if (get().draftStatus !== 'saving' || get().draftError !== null) {
+        set({ draftStatus: 'saving', draftError: null });
+      }
+
+      cancelScheduledPersist();
+      persistTimer = setTimeout(() => {
+        persistTimer = null;
+        void runPersistLoop();
+      }, SESSION_DRAFT_SAVE_DEBOUNCE_MS);
+    }
+
+    async function persistOnce(): Promise<number | null> {
+      if (!draftStorage || closed) {
+        return null;
+      }
+
+      const storage = draftStorage;
+      const epoch = persistenceEpoch;
+      const savedState = get();
+      const imageEntries = Object.entries(savedState.images);
+
+      if (
+        imageEntries.length === 0 &&
+        Object.keys(savedState.characters).length === 0
+      ) {
+        await storage.clear();
+
+        if (closed || epoch !== persistenceEpoch) {
+          return null;
+        }
+
+        knownAssets.clear();
+        return Date.now();
+      }
+
+      for (const [imageId, image] of imageEntries) {
+        if (closed || epoch !== persistenceEpoch) {
+          return null;
+        }
+
+        const known = knownAssets.get(imageId);
+
+        if (
+          !known ||
+          known.original !== image.original ||
+          known.thumbnail !== image.thumbnail
+        ) {
+          const asset: SessionDraftAsset = {
+            imageId,
+            original: image.original,
+            thumbnail: image.thumbnail,
+          };
+          await storage.putAsset(asset);
+
+          if (closed || epoch !== persistenceEpoch) {
+            return null;
+          }
+
+          knownAssets.set(imageId, {
+            original: image.original,
+            thumbnail: image.thumbnail,
+          });
+        }
+      }
+
+      if (closed || epoch !== persistenceEpoch) {
+        return null;
+      }
+
+      const savedAt = Date.now();
+
+      await storage.saveSnapshot(
+        createSessionDraftSnapshot(savedState, savedAt),
+      );
+
+      if (closed || epoch !== persistenceEpoch) {
+        return null;
+      }
+
+      const currentImageIds = new Set(imageEntries.map(([imageId]) => imageId));
+      const staleAssetIds = [...knownAssets.keys()].filter(
+        (imageId) => !currentImageIds.has(imageId),
+      );
+
+      if (staleAssetIds.length > 0) {
+        await storage.deleteAssets(staleAssetIds);
+
+        if (closed || epoch !== persistenceEpoch) {
+          return null;
+        }
+
+        for (const imageId of staleAssetIds) {
+          knownAssets.delete(imageId);
+        }
+      }
+
+      return savedAt;
+    }
+
+    async function runPersistLoop(): Promise<void> {
+      if (closed || !hydrated || !draftStorage) {
+        return;
+      }
+
+      if (persistInFlight) {
+        await persistInFlight;
+      }
+
+      if (closed || persistedVersion >= relevantVersion) {
+        return;
+      }
+
+      const epoch = persistenceEpoch;
+      const task = (async () => {
+        try {
+          while (
+            !closed &&
+            epoch === persistenceEpoch &&
+            persistedVersion < relevantVersion
+          ) {
+            const version = relevantVersion;
+            const savedAt = await persistOnce();
+
+            if (closed || epoch !== persistenceEpoch) {
+              return;
+            }
+
+            if (savedAt === null) {
+              return;
+            }
+
+            persistedVersion = version;
+            set({
+              draftSavedAt: savedAt,
+              draftStatus: 'saved',
+              draftError: null,
+            });
+          }
+        } catch (error) {
+          if (!closed && epoch === persistenceEpoch) {
+            set({
+              draftStatus: 'error',
+              draftError: getDraftErrorMessage(error, 'save'),
+            });
+          }
+        }
+      })();
+
+      persistInFlight = task;
+
+      try {
+        await task;
+      } finally {
+        if (persistInFlight === task) {
+          persistInFlight = null;
+        }
+      }
+    }
+
+    function hasCompleteDraftAssets(
+      snapshot: StoredSessionDraft['snapshot'],
+      assets: Record<string, SessionDraftAsset>,
+    ): boolean {
+      return Object.keys(snapshot.images).every((imageId) => {
+        const asset = assets[imageId];
+        return (
+          asset !== undefined &&
+          asset.original instanceof Blob &&
+          asset.thumbnail instanceof Blob
+        );
+      });
+    }
+
+    function restoreImagesFromDraft(
+      snapshot: StoredSessionDraft['snapshot'],
+      assets: Record<string, SessionDraftAsset>,
+    ): {
+      images: Record<string, ImageRecord>;
+      createdUrls: string[];
+    } {
+      const images: Record<string, ImageRecord> = {};
+      const createdUrls: string[] = [];
+
+      try {
+        for (const [imageId, draftImage] of Object.entries(snapshot.images)) {
+          const asset = assets[imageId];
+
+          if (!asset) {
+            throw new Error(`Missing asset for image ${imageId}.`);
+          }
+
+          const thumbnailUrl = dependencies.createThumbnailUrl(asset.thumbnail);
+          createdUrls.push(thumbnailUrl);
+          images[imageId] = {
+            ...draftImage,
+            original: asset.original,
+            thumbnail: asset.thumbnail,
+            thumbnailUrl,
+          };
+        }
+        return { images, createdUrls };
+      } catch (error) {
+        for (const url of createdUrls) {
+          dependencies.revokeThumbnailUrl(url);
+        }
+        throw error;
+      }
+    }
+
+    async function hydrateDraftInternal(): Promise<void> {
+      if (hydrated || closed) {
+        return;
+      }
+
+      const storage = draftStorage;
+
+      if (!storage) {
+        hydrated = true;
+        set({ sessionHydrated: true, draftStatus: 'unavailable' });
+        return;
+      }
+
+      try {
+        const stored = await storage.load();
+
+        if (closed) {
+          return;
+        }
+
+        if (!stored) {
+          hydrated = true;
+          set({
+            sessionHydrated: true,
+            draftStatus: 'idle',
+            draftError: null,
+          });
+          return;
+        }
+
+        const snapshot = validateSessionDraft(stored.snapshot);
+
+        if (!snapshot || !hasCompleteDraftAssets(snapshot, stored.assets)) {
+          try {
+            await storage.clear();
+          } catch {
+            // A corrupt draft should not block a fresh session.
+          }
+
+          if (closed) {
+            return;
+          }
+
+          knownAssets.clear();
+          suppressPersistence = true;
+          hydrated = true;
+          set({
+            sessionHydrated: true,
+            draftStatus: 'idle',
+            draftSavedAt: null,
+            draftRecovered: false,
+            draftError:
+              'El borrador guardado no se pudo recuperar; se ha iniciado una sesión nueva.',
+          });
+          suppressPersistence = false;
+          return;
+        }
+
+        const restored = restoreImagesFromDraft(snapshot, stored.assets);
+
+        if (closed) {
+          for (const url of restored.createdUrls) {
+            dependencies.revokeThumbnailUrl(url);
+          }
+          return;
+        }
+
+        const characters: Record<string, CharacterRecord> = {};
+
+        for (const [characterId, character] of Object.entries(
+          snapshot.characters,
+        )) {
+          characters[characterId] = {
+            ...character,
+            focalPoint: { ...character.focalPoint },
+          };
+        }
+
+        knownAssets.clear();
+
+        for (const [imageId, asset] of Object.entries(stored.assets)) {
+          if (
+            asset.original instanceof Blob &&
+            asset.thumbnail instanceof Blob
+          ) {
+            knownAssets.set(imageId, {
+              original: asset.original,
+              thumbnail: asset.thumbnail,
+            });
+          }
+        }
+
+        suppressPersistence = true;
+        hydrated = true;
+        set({
+          images: restored.images,
+          characters,
+          slots: [...snapshot.slots],
+          activeView: snapshot.activeView,
+          activeCharacterId: snapshot.activeCharacterId,
+          visibleSide: snapshot.visibleSide,
+          includeCutMarks: snapshot.includeCutMarks,
+          includeTitleBar: snapshot.includeTitleBar,
+          colorGridLines: snapshot.colorGridLines,
+          sheetTitle: snapshot.sheetTitle,
+          importReport: [],
+          pendingReplacements: {},
+          characterErrors: {},
+          selectionNotice: null,
+          sessionHydrated: true,
+          draftStatus: 'saved',
+          draftSavedAt: snapshot.savedAt,
+          draftRecovered: true,
+          draftError: null,
+        });
+        suppressPersistence = false;
+      } catch (error) {
+        if (closed) {
+          return;
+        }
+
+        hydrated = true;
+        knownAssets.clear();
+        suppressPersistence = true;
+        set({
+          sessionHydrated: true,
+          draftStatus: 'error',
+          draftError: getDraftErrorMessage(error, 'load'),
+        });
+        suppressPersistence = false;
+      }
+    }
+
+    async function discardDraftInternal(): Promise<void> {
+      if (closed) {
+        return;
+      }
+
+      cancelScheduledPersist();
+      suppressPersistence = true;
+      persistenceEpoch += 1;
+
+      try {
+        if (persistInFlight) {
+          await persistInFlight;
+        }
+
+        if (draftStorage) {
+          await draftStorage.clear();
+        }
+      } catch (error) {
+        if (!closed) {
+          suppressPersistence = false;
+          set({
+            draftStatus: 'error',
+            draftError: getDraftErrorMessage(error, 'discard'),
+          });
+        }
+        return;
+      }
+
+      if (closed) {
+        return;
+      }
+
+      const current = get();
+
+      for (const image of Object.values(current.images)) {
+        dependencies.revokeThumbnailUrl(image.thumbnailUrl);
+      }
+
+      knownAssets.clear();
+      persistedVersion = relevantVersion;
+      hydrated = true;
+      set({
+        images: {},
+        characters: {},
+        slots: createMainSlots(),
+        activeView: 'gallery',
+        activeCharacterId: null,
+        visibleSide: 'blue',
+        includeCutMarks: false,
+        includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
+        colorGridLines: DEFAULT_COLOR_GRID_LINES,
+        sheetTitle: DEFAULT_SHEET_TITLE,
+        importReport: [],
+        pendingReplacements: {},
+        characterErrors: {},
+        selectionNotice: null,
+        sessionHydrated: true,
+        draftStatus: draftStorage ? 'idle' : 'unavailable',
+        draftSavedAt: null,
+        draftRecovered: false,
+        draftError: null,
+      });
+      suppressPersistence = false;
+    }
+
+    api.subscribe((state, previousState) => {
+      if (
+        closed ||
+        suppressPersistence ||
+        !hydrated ||
+        !draftStorage ||
+        !hasDraftChanges(state, previousState)
+      ) {
+        return;
+      }
+
+      schedulePersist();
+    });
+
     return {
       templateId: GUESSBOARD_TEMPLATE.id,
       templateRevision: GUESSBOARD_TEMPLATE.revision,
@@ -252,10 +784,19 @@ export function createSessionStore(
       activeView: 'gallery',
       activeCharacterId: null,
       visibleSide: 'blue',
+      includeCutMarks: false,
+      includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
+      colorGridLines: DEFAULT_COLOR_GRID_LINES,
+      sheetTitle: DEFAULT_SHEET_TITLE,
       importReport: [],
       pendingReplacements: {},
       characterErrors: {},
       selectionNotice: null,
+      sessionHydrated: draftStorage === null,
+      draftStatus: draftStorage === null ? 'unavailable' : 'idle',
+      draftSavedAt: null,
+      draftRecovered: false,
+      draftError: null,
 
       setActiveView(view) {
         set({ activeView: view });
@@ -267,6 +808,85 @@ export function createSessionStore(
         }
 
         set({ visibleSide: side });
+      },
+
+      setIncludeCutMarks(value) {
+        if (get().includeCutMarks === value) {
+          return;
+        }
+
+        set({ includeCutMarks: value });
+      },
+
+      setIncludeTitleBar(value) {
+        if (get().includeTitleBar === value) {
+          return;
+        }
+
+        set({ includeTitleBar: value });
+      },
+
+      setColorGridLines(value) {
+        if (get().colorGridLines === value) {
+          return;
+        }
+
+        set({ colorGridLines: value });
+      },
+
+      setSheetTitle(title) {
+        if (get().sheetTitle === title) {
+          return;
+        }
+
+        set({ sheetTitle: title });
+      },
+
+      hydrateDraft() {
+        if (hydrated || closed) {
+          return Promise.resolve();
+        }
+
+        if (hydratePromise) {
+          return hydratePromise;
+        }
+
+        hydratePromise = hydrateDraftInternal().finally(() => {
+          hydratePromise = null;
+        });
+        return hydratePromise;
+      },
+
+      async flushDraftSave() {
+        cancelScheduledPersist();
+        await runPersistLoop();
+      },
+
+      retryDraftSave() {
+        if (!draftStorage || !hydrated || closed) {
+          return;
+        }
+
+        cancelScheduledPersist();
+
+        if (persistedVersion >= relevantVersion) {
+          relevantVersion = persistedVersion + 1;
+        }
+
+        set({ draftStatus: 'saving', draftError: null });
+        void runPersistLoop();
+      },
+
+      discardDraft() {
+        return discardDraftInternal();
+      },
+
+      dismissDraftRecovery() {
+        if (!get().draftRecovered) {
+          return;
+        }
+
+        set({ draftRecovered: false });
       },
 
       async importFiles(files) {
@@ -360,6 +980,7 @@ export function createSessionStore(
             width: decoded.width,
             height: decoded.height,
             original: file,
+            thumbnail: decoded.thumbnail,
             thumbnailUrl,
           };
           const character: CharacterRecord = {
@@ -587,6 +1208,7 @@ export function createSessionStore(
           width: decoded.width,
           height: decoded.height,
           original: file,
+          thumbnail: decoded.thumbnail,
           thumbnailUrl,
         };
         const nextImages: Record<string, ImageRecord> = {
@@ -704,6 +1326,8 @@ export function createSessionStore(
         }
 
         closed = true;
+        cancelScheduledPersist();
+        persistenceEpoch += 1;
 
         const current = get();
 
@@ -715,12 +1339,22 @@ export function createSessionStore(
           images: {},
           characters: {},
           slots: createMainSlots(),
+          activeView: 'gallery',
           activeCharacterId: null,
           visibleSide: 'blue',
+          includeCutMarks: false,
+          includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
+          colorGridLines: DEFAULT_COLOR_GRID_LINES,
+          sheetTitle: DEFAULT_SHEET_TITLE,
           importReport: [],
           pendingReplacements: {},
           characterErrors: {},
           selectionNotice: null,
+          sessionHydrated: true,
+          draftStatus: 'unavailable',
+          draftSavedAt: null,
+          draftRecovered: false,
+          draftError: null,
         });
       },
     };

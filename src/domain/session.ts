@@ -23,6 +23,7 @@ export interface ImageRecord {
   width: number;
   height: number;
   original: Blob;
+  thumbnail: Blob;
   thumbnailUrl: string;
 }
 

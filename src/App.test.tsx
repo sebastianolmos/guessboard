@@ -16,6 +16,11 @@ import {
   IMPORT_UNSUPPORTED_MESSAGE,
 } from './domain/importRules';
 import { SELECTION_LIMIT_MESSAGE } from './domain/session';
+import type {
+  SessionDraftAsset,
+  SessionDraftSnapshot,
+  SessionDraftStorage,
+} from './domain/sessionDraft';
 import { GUESSBOARD_TEMPLATE } from './domain/template';
 import { createCalibrationPdf } from './pdf/calibrationPdf';
 import { createSheetPdf } from './pdf/sheetPdf';
@@ -76,7 +81,7 @@ function makeFile(
   return new File([bytes], name, { type });
 }
 
-function createAppHarness() {
+function createAppHarness(overrides: Partial<SessionDependencies> = {}) {
   let nextId = 0;
   let nextThumbnail = 0;
   const revokedUrls: string[] = [];
@@ -98,6 +103,7 @@ function createAppHarness() {
       nextId += 1;
       return `${prefix}-${nextId}`;
     },
+    ...overrides,
   });
 
   return {
@@ -2463,6 +2469,220 @@ describe('Sheet final export', () => {
         .querySelector('[data-role="title-bar"]'),
     ).toBeNull();
   }, 30_000);
+});
+
+class MemoryDraftStorage implements SessionDraftStorage {
+  snapshot: SessionDraftSnapshot | null = null;
+  readonly assets = new Map<string, SessionDraftAsset>();
+  saveError: unknown = null;
+  clearCalls = 0;
+
+  async load() {
+    if (!this.snapshot) {
+      return null;
+    }
+
+    return {
+      snapshot: this.snapshot,
+      assets: Object.fromEntries(this.assets),
+    };
+  }
+
+  async saveSnapshot(snapshot: SessionDraftSnapshot) {
+    if (this.saveError) {
+      throw this.saveError;
+    }
+
+    this.snapshot = snapshot;
+  }
+
+  async putAsset(asset: SessionDraftAsset) {
+    this.assets.set(asset.imageId, asset);
+  }
+
+  async deleteAssets(imageIds: readonly string[]) {
+    for (const imageId of imageIds) {
+      this.assets.delete(imageId);
+    }
+  }
+
+  async clear() {
+    this.clearCalls += 1;
+    this.snapshot = null;
+    this.assets.clear();
+  }
+}
+
+describe('Session draft recovery', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('restores a saved draft with its options and confirms discarding it', async () => {
+    const storage = new MemoryDraftStorage();
+    const first = createAppHarness({ draftStorage: storage });
+    const firstView = render(<App store={first.store} />);
+
+    fireEvent.change(await screen.findByLabelText('Elegir imágenes'), {
+      target: { files: [makeFile('foto.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'foto' });
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a foto' }));
+    const characterId = first.store.getState().slots[0]!;
+    act(() => {
+      first.store.getState().setCharacterName(characterId, 'José Peña');
+      first.store.getState().setSheetTitle('Animales');
+      first.store.getState().setIncludeTitleBar(false);
+      first.store.getState().setColorGridLines(false);
+      first.store.getState().setIncludeCutMarks(true);
+    });
+    await act(async () => {
+      await first.store.getState().flushDraftSave();
+    });
+    expect(storage.snapshot).not.toBeNull();
+    firstView.unmount();
+    first.store.getState().close();
+
+    const second = createAppHarness({ draftStorage: storage });
+    render(<App store={second.store} />);
+
+    expect(
+      await screen.findByText('Sesión recuperada de este dispositivo.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Borrador guardado en este dispositivo.'),
+    ).toBeInTheDocument();
+    expect(second.store.getState().characters[characterId]?.name).toBe(
+      'José Peña',
+    );
+    expect(second.store.getState().sheetTitle).toBe('Animales');
+    expect(second.store.getState().includeTitleBar).toBe(false);
+    expect(second.store.getState().colorGridLines).toBe(false);
+    expect(second.store.getState().includeCutMarks).toBe(true);
+    const restoredImageId =
+      second.store.getState().characters[characterId]?.imageId;
+    expect(restoredImageId).toBeDefined();
+    expect(second.store.getState().images[restoredImageId!]).toBeDefined();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Empezar una sesión nueva' }),
+    );
+    expect(
+      screen.getByRole('group', { name: 'Confirmar nueva sesión' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(
+      screen.queryByRole('group', { name: 'Confirmar nueva sesión' }),
+    ).not.toBeInTheDocument();
+    expect(storage.snapshot).not.toBeNull();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Empezar una sesión nueva' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Borrar borrador y empezar' }),
+    );
+
+    await waitFor(() => {
+      expect(storage.snapshot).toBeNull();
+    });
+    expect(second.store.getState().images).toEqual({});
+    expect(second.store.getState().sheetTitle).toBe('GuessBoard');
+    expect(
+      screen.queryByText('Sesión recuperada de este dispositivo.'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('0 / 24')).toBeInTheDocument();
+    second.store.getState().close();
+  }, 30_000);
+
+  it('shows a quota error, keeps the work and retries saving', async () => {
+    const storage = new MemoryDraftStorage();
+    storage.saveError = Object.assign(new Error('quota exceeded'), {
+      name: 'QuotaExceededError',
+    });
+    const harness = createAppHarness({ draftStorage: storage });
+    render(<App store={harness.store} />);
+
+    fireEvent.change(await screen.findByLabelText('Elegir imágenes'), {
+      target: { files: [makeFile('foto.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'foto' });
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a foto' }));
+    const characterId = harness.store.getState().slots[0]!;
+    act(() => {
+      harness.store.getState().setCharacterName(characterId, 'Ana');
+    });
+    await act(async () => {
+      await harness.store.getState().flushDraftSave();
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'el almacenamiento del navegador está lleno',
+    );
+    const failingImageId =
+      harness.store.getState().characters[characterId]?.imageId;
+    expect(harness.store.getState().characters[characterId]?.name).toBe('Ana');
+    expect(harness.store.getState().images[failingImageId!]).toBeDefined();
+    expect(storage.snapshot).toBeNull();
+
+    storage.saveError = null;
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Reintentar guardado' }),
+    );
+
+    await waitFor(() => {
+      expect(harness.store.getState().draftStatus).toBe('saved');
+    });
+    expect(
+      await screen.findByText('Borrador guardado en este dispositivo.'),
+    ).toBeInTheDocument();
+    expect(storage.snapshot).not.toBeNull();
+    harness.store.getState().close();
+  }, 30_000);
+
+  it('stops warning on unload after autosave and warns while changes are pending', async () => {
+    const storage = new MemoryDraftStorage();
+    const harness = createAppHarness({ draftStorage: storage });
+    render(<App store={harness.store} />);
+
+    fireEvent.change(await screen.findByLabelText('Elegir imágenes'), {
+      target: { files: [makeFile('foto.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'foto' });
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar a foto' }));
+    const characterId = harness.store.getState().slots[0]!;
+    act(() => {
+      harness.store.getState().setCharacterName(characterId, 'Ana');
+    });
+
+    const pendingEvent = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(pendingEvent)).toBe(false);
+    expect(pendingEvent.defaultPrevented).toBe(true);
+
+    await act(async () => {
+      await harness.store.getState().flushDraftSave();
+    });
+
+    const savedEvent = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(savedEvent)).toBe(true);
+    expect(savedEvent.defaultPrevented).toBe(false);
+    harness.store.getState().close();
+  }, 30_000);
+
+  it('warns that the draft is unavailable when the browser cannot store it', async () => {
+    const harness = createAppHarness({ draftStorage: null });
+    render(<App store={harness.store} />);
+
+    fireEvent.change(await screen.findByLabelText('Elegir imágenes'), {
+      target: { files: [makeFile('foto.jpg')] },
+    });
+    await screen.findByRole('heading', { level: 4, name: 'foto' });
+
+    expect(
+      await screen.findByText(/^Este navegador no permite guardar el borrador/),
+    ).toBeInTheDocument();
+    harness.store.getState().close();
+  });
 });
 
 describe('Gallery keyboard focus', () => {

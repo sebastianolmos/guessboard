@@ -8,12 +8,7 @@ import {
   getCharacterDisplayName,
   getSelectedCount,
 } from '../domain/session';
-import {
-  DEFAULT_COLOR_GRID_LINES,
-  DEFAULT_INCLUDE_TITLE_BAR,
-  DEFAULT_SHEET_TITLE,
-  evaluateSheetTitle,
-} from '../domain/sheetDrawing';
+import { evaluateSheetTitle } from '../domain/sheetDrawing';
 import type { SheetSide } from '../domain/template';
 import { SHEET_PDF_FILENAME, createSheetPdf } from '../pdf/sheetPdf';
 import { useSessionStore } from '../session/sessionContext';
@@ -36,6 +31,18 @@ export function SheetView({ headingRef }: SheetViewProps) {
   const slots = useSessionStore((state) => state.slots);
   const visibleSide = useSessionStore((state) => state.visibleSide);
   const setVisibleSide = useSessionStore((state) => state.setVisibleSide);
+  const includeCutMarks = useSessionStore((state) => state.includeCutMarks);
+  const includeTitleBar = useSessionStore((state) => state.includeTitleBar);
+  const colorGridLines = useSessionStore((state) => state.colorGridLines);
+  const sheetTitle = useSessionStore((state) => state.sheetTitle);
+  const setIncludeCutMarks = useSessionStore(
+    (state) => state.setIncludeCutMarks,
+  );
+  const setIncludeTitleBar = useSessionStore(
+    (state) => state.setIncludeTitleBar,
+  );
+  const setColorGridLines = useSessionStore((state) => state.setColorGridLines);
+  const setSheetTitle = useSessionStore((state) => state.setSheetTitle);
   const setActiveView = useSessionStore((state) => state.setActiveView);
   const setActiveCharacter = useSessionStore(
     (state) => state.setActiveCharacter,
@@ -45,14 +52,6 @@ export function SheetView({ headingRef }: SheetViewProps) {
   const [arrangementNotice, setArrangementNotice] = useState(
     'Ninguna posición seleccionada.',
   );
-  const [includeCutMarks, setIncludeCutMarks] = useState(false);
-  const [includeTitleBar, setIncludeTitleBar] = useState(
-    DEFAULT_INCLUDE_TITLE_BAR,
-  );
-  const [colorGridLines, setColorGridLines] = useState(
-    DEFAULT_COLOR_GRID_LINES,
-  );
-  const [sheetTitle, setSheetTitle] = useState(DEFAULT_SHEET_TITLE);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [exportStatus, setExportStatus] = useState<
     'idle' | 'working' | 'done' | 'error'
