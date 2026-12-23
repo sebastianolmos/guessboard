@@ -15,15 +15,23 @@ import {
   getCharacterDisplayName,
   listSelectedCharacters,
 } from '../domain/session';
+import {
+  DEFAULT_SHEET_THEME,
+  type SheetThemeSelection,
+} from '../domain/sheetTheme';
 import { useSessionStore } from '../session/sessionContext';
 import { FramingEditor } from './FramingEditor';
 import { Icon } from './Icon';
 
 interface EditorViewProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
+  theme?: SheetThemeSelection;
 }
 
-export function EditorView({ headingRef }: EditorViewProps) {
+export function EditorView({
+  headingRef,
+  theme = DEFAULT_SHEET_THEME,
+}: EditorViewProps) {
   const images = useSessionStore((state) => state.images);
   const characters = useSessionStore((state) => state.characters);
   const slots = useSessionStore((state) => state.slots);
@@ -43,7 +51,7 @@ export function EditorView({ headingRef }: EditorViewProps) {
   const [canScrollStripLeft, setCanScrollStripLeft] = useState(false);
   const [canScrollStripRight, setCanScrollStripRight] = useState(false);
 
-  const readiness = deriveReadiness(slots, characters, images);
+  const readiness = deriveReadiness(slots, characters, images, theme);
   const readinessByCharacterId = new Map(
     readiness.characters.map((entry) => [entry.characterId, entry]),
   );
@@ -268,6 +276,7 @@ export function EditorView({ headingRef }: EditorViewProps) {
         key={`${activeCharacter.id}:${activeImage.id}`}
         character={activeCharacter}
         image={activeImage}
+        theme={theme}
       />
 
       <div className={styles.editorStripBar}>

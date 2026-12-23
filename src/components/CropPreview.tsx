@@ -2,6 +2,11 @@ import type { CSSProperties } from 'react';
 import styles from '../App.module.css';
 import { LABEL_BASE_FONT_SIZE_PT, type LabelFit } from '../domain/nameFit';
 import type { Rect, Size } from '../domain/primitives';
+import {
+  DEFAULT_SHEET_THEME,
+  resolveSheetTheme,
+  type SheetThemeSelection,
+} from '../domain/sheetTheme';
 
 interface CropPreviewProps {
   label: string;
@@ -12,6 +17,11 @@ interface CropPreviewProps {
   rect: Rect;
   aspect: number;
   labelFit?: LabelFit;
+  theme?: SheetThemeSelection;
+}
+
+function colorToCss(color: { r: number; g: number; b: number }): string {
+  return `rgb(${Math.round(color.r * 255)}, ${Math.round(color.g * 255)}, ${Math.round(color.b * 255)})`;
 }
 
 export function CropPreview({
@@ -23,7 +33,24 @@ export function CropPreview({
   rect,
   aspect,
   labelFit,
+  theme = DEFAULT_SHEET_THEME,
 }: CropPreviewProps) {
+  const resolvedTheme = resolveSheetTheme(theme);
+  const themed = resolvedTheme.kind === 'themed';
+  const bandThemeStyle: CSSProperties | undefined = themed
+    ? {
+        backgroundColor: colorToCss(resolvedTheme.palette.captions),
+        color: colorToCss(resolvedTheme.palette.nameInk),
+      }
+    : undefined;
+  const labelThemeStyle: CSSProperties | undefined = themed
+    ? {
+        fontFamily: "'Fredoka', sans-serif",
+        fontWeight: 600,
+        color: colorToCss(resolvedTheme.palette.nameInk),
+        fontKerning: 'none',
+      }
+    : undefined;
   const imageStyle: CSSProperties = {
     left: `${(-rect.x / rect.width) * 100}%`,
     top: `${(-rect.y / rect.height) * 100}%`,
@@ -52,13 +79,18 @@ export function CropPreview({
               ? styles.printLabelBand
               : `${styles.printLabelBand} ${styles.printLabelBandBlocked}`
           }
+          style={labelFit.fits ? bandThemeStyle : undefined}
+          data-theme={resolvedTheme.id}
           role="group"
           aria-label={labelAriaLabel}
         >
           {labelFit.fits ? (
             <span
               className={styles.printLabelText}
-              style={{ fontSize: `${labelFontSize}rem` }}
+              style={{
+                fontSize: `${labelFontSize}rem`,
+                ...labelThemeStyle,
+              }}
             >
               {labelFit.text}
             </span>

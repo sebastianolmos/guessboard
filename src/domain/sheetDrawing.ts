@@ -24,6 +24,12 @@ import {
   type LabelTargets,
 } from './nameFit';
 import type { PdfPoint, PdfRect, PdfTransform } from './pdfTransform';
+import {
+  getThemedFontFace,
+  isThemedFontId,
+  measureThemedText,
+  type PrintFontId,
+} from './printFonts';
 import type { LineSegment, Rect, Size } from './primitives';
 import type { ReadinessSummary } from './readiness';
 import type { SceneCell, SheetScene } from './scene';
@@ -198,6 +204,9 @@ export interface SheetTitleFit {
   usableLengthMm: number;
   usableWidthMm: number;
   blocker: string | null;
+  /** Set only when evaluated with a themed print face. */
+  font?: PrintFontId;
+  advanceWidthMm?: number;
 }
 
 export interface VerticalTitleLayout {
@@ -288,12 +297,15 @@ export function deriveSceneCreditTextRect(scene: SheetScene): Rect {
   };
 }
 
+export const THEMED_TITLE_BASE_FONT_SIZE_PT = 14;
+
 export function evaluateSheetTitle(
   raw: string,
   barRect: Rect = deriveTitleBarRect(),
+  font: PrintFontId = 'helvetica',
 ): SheetTitleFit {
   const text = normalizeNameForLabel(raw);
-  const missingGlyphs = findMissingGlyphs(text);
+  const missingGlyphs = findMissingGlyphs(text, font);
   const usableLengthMm = Math.max(
     0,
     barRect.height - TITLE_BAR_LENGTH_PADDING_MM * 2,
@@ -334,6 +346,17 @@ export function evaluateSheetTitle(
       usableWidthMm,
       blocker: `El título contiene caracteres que no se pueden imprimir: ${missingGlyphs.join(' ')}.`,
     };
+  }
+
+  if (isThemedFontId(font)) {
+    return evaluateThemedSheetTitle(
+      raw,
+      text,
+      missingGlyphs,
+      font,
+      usableLengthMm,
+      usableWidthMm,
+    );
   }
 
   const widthUnits = measureLabelTextWidthUnits(text);
@@ -378,12 +401,109 @@ export function evaluateSheetTitle(
   };
 }
 
+function evaluateThemedSheetTitle(
+  raw: string,
+  text: string,
+  missingGlyphs: string[],
+  font: Exclude<PrintFontId, 'helvetica'>,
+  usableLengthMm: number,
+  usableWidthMm: number,
+): SheetTitleFit {
+  const { unitsPerEm } = getThemedFontFace(font).metrics;
+  const measurement = measureThemedText(text, font);
+  const heightFitPt =
+    measurement.spanHeightUnits > 0
+      ? (usableWidthMm * POINTS_PER_MM * unitsPerEm) /
+        measurement.spanHeightUnits
+      : Number.POSITIVE_INFINITY;
+  const widthFitPt =
+    measurement.requiredWidthUnits > 0
+      ? (usableLengthMm * POINTS_PER_MM * unitsPerEm) /
+        measurement.requiredWidthUnits
+      : Number.POSITIVE_INFINITY;
+  const rawFittedPt = Math.min(
+    THEMED_TITLE_BASE_FONT_SIZE_PT,
+    widthFitPt,
+    heightFitPt,
+  );
+  const fittedPt = Math.floor(rawFittedPt * 10 + 1e-9) / 10;
+
+  if (fittedPt >= LABEL_MIN_FONT_SIZE_PT) {
+    return {
+      raw,
+      text,
+      missingGlyphs,
+      fits: true,
+      fontSizePt: fittedPt,
+      shrunk: fittedPt < THEMED_TITLE_BASE_FONT_SIZE_PT - 1e-6,
+      widthMm:
+        (measurement.requiredWidthUnits / unitsPerEm) * fittedPt * MM_PER_POINT,
+      heightMm:
+        (measurement.spanHeightUnits / unitsPerEm) * fittedPt * MM_PER_POINT,
+      usableLengthMm,
+      usableWidthMm,
+      blocker: null,
+      font,
+      advanceWidthMm:
+        (measurement.advanceWidthUnits / unitsPerEm) * fittedPt * MM_PER_POINT,
+    };
+  }
+
+  const widthMm =
+    (measurement.requiredWidthUnits / unitsPerEm) *
+    LABEL_MIN_FONT_SIZE_PT *
+    MM_PER_POINT;
+  const heightMm =
+    (measurement.spanHeightUnits / unitsPerEm) *
+    LABEL_MIN_FONT_SIZE_PT *
+    MM_PER_POINT;
+
+  return {
+    raw,
+    text,
+    missingGlyphs,
+    fits: false,
+    fontSizePt: LABEL_MIN_FONT_SIZE_PT,
+    shrunk: false,
+    widthMm,
+    heightMm,
+    usableLengthMm,
+    usableWidthMm,
+    blocker: `El título no cabe en la barra al tamaño mínimo de ${formatMeasurement(LABEL_MIN_FONT_SIZE_PT)} pt: ocupa ${formatMeasurement(widthMm)} × ${formatMeasurement(heightMm)} mm y el espacio útil es ${formatMeasurement(usableLengthMm)} × ${formatMeasurement(usableWidthMm)} mm.`,
+    font,
+  };
+}
+
 export function layoutTitleText(
   barRect: Rect,
   fontSizePt: number,
+  font: PrintFontId = 'helvetica',
+  text = '',
 ): VerticalTitleLayout {
   const centerX = barRect.x + barRect.width / 2;
   const centerY = barRect.y + barRect.height / 2;
+
+  if (isThemedFontId(font)) {
+    const { unitsPerEm } = getThemedFontFace(font).metrics;
+    const measurement = measureThemedText(text, font);
+    const fontSizeMm = fontSizePt * MM_PER_POINT;
+    const ascentMm = (measurement.spanMaxYUnits / unitsPerEm) * fontSizeMm;
+    const descentMm = (measurement.spanMinYUnits / unitsPerEm) * fontSizeMm;
+    const baselineOffsetMm = (ascentMm + descentMm) / 2;
+
+    return {
+      centerX,
+      centerY,
+      virtualBaselineY: centerY + baselineOffsetMm,
+      baselineOffsetMm,
+      fontSizePt,
+      fontSizeMm,
+      ascentMm,
+      descentMm,
+      lineHeightMm: ascentMm - descentMm,
+    };
+  }
+
   const virtualRect: Rect = {
     x: centerX - barRect.height / 2,
     y: centerY - barRect.width / 2,

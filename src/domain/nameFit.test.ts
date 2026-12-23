@@ -191,4 +191,17 @@ describe('name fit feedback', () => {
       'Este símbolo no se puede imprimir: 😀. Prueba otro.',
     );
   });
+
+  it('locks Sin tema Helvetica fit as the default when no theme face is requested', () => {
+    const defaultFit = evaluateNameFit('José Peña');
+    const helveticaFit = evaluateNameFit('José Peña', undefined, 'helvetica');
+
+    expect(defaultFit).toEqual(helveticaFit);
+    expect(defaultFit.main.font).toBeUndefined();
+    expect(defaultFit.main.advanceWidthMm).toBeUndefined();
+    expect(findMissingGlyphs('Ana 😀')).toEqual(
+      findMissingGlyphs('Ana 😀', 'helvetica'),
+    );
+    expect(measureLabelTextWidthUnits('José Peña')).toBeGreaterThan(0);
+  });
 });

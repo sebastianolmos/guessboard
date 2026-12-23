@@ -1,9 +1,11 @@
 import {
   useCallback,
+  useId,
   useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
   type SVGProps,
 } from 'react';
 import {
@@ -25,8 +27,10 @@ import {
   evaluateNameFit,
   layoutCenteredText,
   layoutLabelText,
+  type CenteredTextLayout,
   type LabelFitBlockerKind,
 } from '../domain/nameFit';
+import type { Rect } from '../domain/primitives';
 import {
   CREDIT_FONT_SIZE_PT,
   SHEET_CREDIT_URL,
@@ -37,6 +41,15 @@ import {
   evaluateSheetTitle,
   layoutTitleText,
 } from '../domain/sheetDrawing';
+import {
+  DEFAULT_SHEET_THEME,
+  buildThemedSheetPlan,
+  resolveSheetTheme,
+  themePathToSvgPath,
+  type MysterySheetThemeDefinition,
+  type SheetThemeSelection,
+  type ThemedSheetOperation,
+} from '../domain/sheetTheme';
 import {
   createSheetScene,
   type SceneCell,
@@ -83,6 +96,7 @@ interface SheetPreviewProps {
   includeTitleBar: boolean;
   colorGridLines: boolean;
   title: string;
+  theme?: SheetThemeSelection;
 }
 
 interface SheetGridProps {
@@ -91,6 +105,7 @@ interface SheetGridProps {
   images: Record<string, ImageRecord>;
   selectedPosition?: number | null;
   onSelectPosition?: (positionIndex: number) => void;
+  renderArtwork?: boolean;
 }
 
 interface SheetCellProps {
@@ -100,6 +115,7 @@ interface SheetCellProps {
   interactive?: boolean;
   selected?: boolean;
   onSelectPosition?: (positionIndex: number) => void;
+  renderArtwork?: boolean;
 }
 
 function getPositionIndex(data: unknown): number | null {
@@ -166,7 +182,17 @@ const DND_ACCESSIBILITY: {
   },
 };
 
-export function SheetPreview({
+export function SheetPreview(props: SheetPreviewProps) {
+  const theme = resolveSheetTheme(props.theme ?? DEFAULT_SHEET_THEME);
+
+  if (theme.kind === 'legacy') {
+    return <LegacySheetPreview {...props} />;
+  }
+
+  return <ThemedSheetPreview {...props} theme={theme} />;
+}
+
+function LegacySheetPreview({
   side,
   slots,
   characters,
@@ -407,6 +433,7 @@ function SheetGrid({
   images,
   selectedPosition = null,
   onSelectPosition,
+  renderArtwork = true,
 }: SheetGridProps) {
   const interactive = grid.kind === 'main' && onSelectPosition !== undefined;
 
@@ -421,8 +448,461 @@ function SheetGrid({
           interactive={interactive}
           selected={interactive && selectedPosition === cell.index}
           onSelectPosition={onSelectPosition}
+          renderArtwork={renderArtwork}
         />
       ))}
+    </g>
+  );
+}
+
+function ThemedSheetPreview({
+  side,
+  slots,
+  characters,
+  images,
+  selectedPosition,
+  onSelectPosition,
+  onSwapPositions,
+  onCancelSelection,
+  onDragStart,
+  onDragCancel,
+  includeTitleBar,
+  colorGridLines,
+  title,
+  theme,
+}: SheetPreviewProps & { theme: MysterySheetThemeDefinition }) {
+  const scene = createSheetScene(GUESSBOARD_TEMPLATE, side, { main: slots });
+  const plan = buildThemedSheetPlan(scene, theme, {
+    characters,
+    images,
+    includeTitleBar,
+    colorGridLines,
+    title,
+  });
+  const sideDescription = SIDE_DESCRIPTIONS[side];
+  const [draggedPosition, setDraggedPosition] = useState<number | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const sensors = useSensors(
+    useSensor(MouseSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 220, tolerance: 8 },
+    }),
+  );
+  const rawClipId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const baseClipId = `sheet-theme-clip-${rawClipId}`;
+  const clipEntries: { id: string; rect: Rect }[] = [];
+  const clipIdByKey = new Map<string, string>();
+
+  for (const operation of plan.operations) {
+    if (!operation.clipRect) {
+      continue;
+    }
+
+    const key = themedRectKey(operation.clipRect);
+
+    if (!clipIdByKey.has(key)) {
+      const id = `${baseClipId}-${clipEntries.length}`;
+      clipIdByKey.set(key, id);
+      clipEntries.push({ id, rect: operation.clipRect });
+    }
+  }
+
+  const operationNodes: ReactNode[] = [];
+
+  for (let index = 0; index < plan.operations.length; index += 1) {
+    const operation = plan.operations[index]!;
+    const clipRect = operation.clipRect;
+
+    if (clipRect) {
+      const key = themedRectKey(clipRect);
+      const clipId = clipIdByKey.get(key)!;
+      const grouped: ReactNode[] = [];
+      let cursor = index;
+
+      while (cursor < plan.operations.length) {
+        const candidate = plan.operations[cursor]!;
+
+        if (!candidate.clipRect || themedRectKey(candidate.clipRect) !== key) {
+          break;
+        }
+
+        grouped.push(
+          renderThemedOperation(candidate, characters, images, candidate.key),
+        );
+        cursor += 1;
+      }
+
+      operationNodes.push(
+        <g
+          key={`clip-${key}-${index}`}
+          clipPath={`url(#${clipId})`}
+          pointerEvents="none"
+        >
+          {grouped}
+        </g>,
+      );
+      index = cursor - 1;
+    } else {
+      operationNodes.push(
+        renderThemedOperation(operation, characters, images, operation.key),
+      );
+    }
+  }
+
+  const draggedCharacterId =
+    draggedPosition !== null ? (slots[draggedPosition] ?? null) : null;
+  const draggedCharacter = draggedCharacterId
+    ? characters[draggedCharacterId]
+    : undefined;
+  const draggedImage = draggedCharacter
+    ? images[draggedCharacter.imageId]
+    : undefined;
+
+  function handleDragStart(event: DragStartEvent) {
+    const positionIndex = getPositionIndex(event.active.data.current);
+
+    if (positionIndex === null) {
+      return;
+    }
+
+    setDraggedPosition(positionIndex);
+    onDragStart();
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const fromIndex = getPositionIndex(event.active.data.current);
+    const toIndex = event.over
+      ? getPositionIndex(event.over.data.current)
+      : null;
+
+    setDraggedPosition(null);
+    suppressClickUntilRef.current = Date.now() + DRAG_CLICK_SUPPRESSION_MS;
+
+    if (fromIndex === null || toIndex === null || fromIndex === toIndex) {
+      onDragCancel();
+      return;
+    }
+
+    onSwapPositions(fromIndex, toIndex);
+  }
+
+  function handleDragCancel() {
+    setDraggedPosition(null);
+    suppressClickUntilRef.current = Date.now() + DRAG_CLICK_SUPPRESSION_MS;
+    onDragCancel();
+  }
+
+  function handleSheetClickCapture(event: ReactMouseEvent<SVGSVGElement>) {
+    if (Date.now() < suppressClickUntilRef.current) {
+      suppressClickUntilRef.current = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  return (
+    <DndContext
+      sensors={sensors}
+      accessibility={DND_ACCESSIBILITY}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+    >
+      <figure className={styles.sheetPreview}>
+        <figcaption className={styles.visuallyHidden}>
+          Vista previa de la lámina, lado {sideDescription}
+        </figcaption>
+        <div className={styles.sheetFrame}>
+          <svg
+            className={styles.sheetCanvas}
+            viewBox={`0 0 ${scene.sheet.width} ${scene.sheet.height}`}
+            style={{
+              aspectRatio: `${scene.sheet.width} / ${scene.sheet.height}`,
+            }}
+            role="group"
+            aria-label={`Lámina lado ${sideDescription}`}
+            data-testid="sheet-preview"
+            data-side={side}
+            data-sheet-width={scene.sheet.width}
+            data-sheet-height={scene.sheet.height}
+            data-theme={theme.id}
+            data-theme-revision={theme.revision}
+            onClickCapture={handleSheetClickCapture}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && selectedPosition !== null) {
+                event.preventDefault();
+                event.stopPropagation();
+                onCancelSelection();
+              }
+            }}
+          >
+            <defs>
+              {clipEntries.map((entry) => (
+                <clipPath key={entry.id} id={entry.id}>
+                  <rect
+                    x={entry.rect.x}
+                    y={entry.rect.y}
+                    width={entry.rect.width}
+                    height={entry.rect.height}
+                  />
+                </clipPath>
+              ))}
+            </defs>
+            {operationNodes}
+            <SheetGrid
+              grid={scene.main}
+              characters={characters}
+              images={images}
+              selectedPosition={selectedPosition}
+              onSelectPosition={onSelectPosition}
+              renderArtwork={false}
+            />
+            <SheetGrid
+              grid={scene.secret}
+              characters={characters}
+              images={images}
+              renderArtwork={false}
+            />
+          </svg>
+        </div>
+      </figure>
+      <DragOverlay dropAnimation={null}>
+        {draggedPosition !== null ? (
+          <div className={styles.sheetDragOverlay}>
+            {draggedImage ? (
+              <img
+                className={styles.sheetDragOverlayImage}
+                src={draggedImage.thumbnailUrl}
+                alt=""
+                draggable={false}
+              />
+            ) : null}
+            <span className={styles.sheetDragOverlayPosition}>
+              Posición {draggedPosition + 1}
+            </span>
+            <strong className={styles.sheetDragOverlayName}>
+              {draggedCharacter
+                ? getCharacterDisplayName(draggedCharacter.name)
+                : 'Vacío'}
+            </strong>
+          </div>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}
+
+const MM_PER_POINT_PREVIEW = 25.4 / 72;
+
+function themedRectKey(rect: Rect): string {
+  return `${rect.x}|${rect.y}|${rect.width}|${rect.height}`;
+}
+
+function renderThemedOperation(
+  operation: ThemedSheetOperation,
+  characters: Record<string, CharacterRecord>,
+  images: Record<string, ImageRecord>,
+  key: string,
+): ReactNode {
+  if (operation.kind === 'path') {
+    return (
+      <path
+        key={key}
+        data-role={operation.role}
+        data-key={operation.key}
+        d={themePathToSvgPath(operation.commands)}
+        fill={operation.fill ? rgbToCss(operation.fill) : 'none'}
+        fillRule={operation.fillRule}
+        stroke={operation.stroke ? rgbToCss(operation.stroke) : undefined}
+        strokeWidth={operation.strokeWidth}
+        strokeLinecap={operation.lineCap}
+        strokeLinejoin={operation.lineJoin}
+        pointerEvents="none"
+      />
+    );
+  }
+
+  if (operation.kind === 'rect') {
+    return (
+      <rect
+        key={key}
+        data-role={operation.role}
+        data-key={operation.key}
+        x={operation.rect.x}
+        y={operation.rect.y}
+        width={operation.rect.width}
+        height={operation.rect.height}
+        fill={operation.fill ? rgbToCss(operation.fill) : 'none'}
+        stroke={operation.stroke ? rgbToCss(operation.stroke) : undefined}
+        strokeWidth={operation.strokeWidth}
+        pointerEvents="none"
+      />
+    );
+  }
+
+  if (operation.kind === 'line') {
+    return (
+      <line
+        key={key}
+        data-role={operation.role}
+        data-key={operation.key}
+        x1={operation.start.x}
+        y1={operation.start.y}
+        x2={operation.end.x}
+        y2={operation.end.y}
+        stroke={rgbToCss(operation.color)}
+        strokeWidth={operation.thickness}
+        strokeLinecap="butt"
+        pointerEvents="none"
+      />
+    );
+  }
+
+  if (operation.kind === 'image') {
+    const character = characters[operation.characterId];
+    const image = character ? images[character.imageId] : undefined;
+
+    if (!image) {
+      return null;
+    }
+
+    return (
+      <svg
+        key={key}
+        data-role="cell-image"
+        data-key={operation.key}
+        data-character-id={operation.characterId}
+        data-shape={operation.shape}
+        data-main-position={operation.mainPosition}
+        data-cell-index={operation.cellIndex}
+        data-source-width={operation.sourceWidth}
+        data-source-height={operation.sourceHeight}
+        x={operation.rect.x}
+        y={operation.rect.y}
+        width={operation.rect.width}
+        height={operation.rect.height}
+        viewBox={`${operation.cropRect.x} ${operation.cropRect.y} ${operation.cropRect.width} ${operation.cropRect.height}`}
+        preserveAspectRatio="none"
+        overflow="hidden"
+        pointerEvents="none"
+      >
+        <image
+          href={image.thumbnailUrl}
+          x={0}
+          y={0}
+          width={operation.sourceWidth}
+          height={operation.sourceHeight}
+          preserveAspectRatio="none"
+        />
+        <rect
+          data-role="cell-image-bounds"
+          x={operation.cropRect.x}
+          y={operation.cropRect.y}
+          width={operation.cropRect.width}
+          height={operation.cropRect.height}
+          fill="none"
+          pointerEvents="none"
+        />
+      </svg>
+    );
+  }
+
+  const fontFamily =
+    operation.font === 'helvetica' ? SHEET_FONT_FAMILY : 'Fredoka, sans-serif';
+  const fontWeight =
+    operation.font === 'fredoka-bold'
+      ? 700
+      : operation.font === 'fredoka-semibold'
+        ? 600
+        : undefined;
+  const text = (
+    <text
+      key={key}
+      data-role={operation.role}
+      data-key={operation.key}
+      data-character-id={operation.characterId}
+      data-shape={operation.shape}
+      x={operation.center.x - operation.widthMm / 2}
+      y={operation.center.y}
+      transform={
+        operation.rotation === 90
+          ? `rotate(-90 ${operation.center.x} ${operation.center.y})`
+          : undefined
+      }
+      fontSize={operation.fontSizePt * MM_PER_POINT_PREVIEW}
+      fontFamily={fontFamily}
+      fontWeight={fontWeight}
+      fill={rgbToCss(operation.color)}
+      textAnchor="start"
+      style={{ fontKerning: 'none', fontVariantLigatures: 'none' }}
+      pointerEvents={operation.url ? undefined : 'none'}
+    >
+      {operation.text}
+    </text>
+  );
+
+  if (operation.url && operation.linkRect) {
+    return (
+      <a
+        key={key}
+        href={operation.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-role="credit-link"
+        aria-label={`${operation.text} — abrir ${operation.url}`}
+      >
+        <rect
+          data-role="credit-link-hitbox"
+          x={operation.linkRect.x}
+          y={operation.linkRect.y}
+          width={operation.linkRect.width}
+          height={operation.linkRect.height}
+          fill="transparent"
+          pointerEvents="all"
+        />
+        {text}
+      </a>
+    );
+  }
+
+  return text;
+}
+
+function EmptyPlaceholder({
+  cell,
+  characterPresent,
+  layout,
+}: {
+  cell: SceneCell;
+  characterPresent: boolean;
+  layout: CenteredTextLayout;
+}) {
+  return (
+    <g data-role="empty-placeholder">
+      <rect
+        data-role="placeholder-box"
+        x={cell.image.x}
+        y={cell.image.y}
+        width={cell.image.width}
+        height={cell.image.height}
+        fill="#f8fafc"
+        stroke="#94a3b8"
+        strokeWidth={0.25}
+        strokeDasharray="1.2 0.8"
+      />
+      <text
+        data-role="placeholder-text"
+        x={layout.centerX}
+        y={layout.baselineY}
+        fontSize={layout.fontSizeMm}
+        textAnchor="middle"
+        fontFamily={SHEET_FONT_FAMILY}
+        fill="#64748b"
+      >
+        {characterPresent ? 'Sin imagen' : 'Vacío'}
+      </text>
     </g>
   );
 }
@@ -454,6 +934,7 @@ function SheetCell({
   interactive = false,
   selected = false,
   onSelectPosition,
+  renderArtwork = true,
 }: SheetCellProps) {
   const character = cell.characterId ? characters[cell.characterId] : undefined;
   const image = character ? images[character.imageId] : undefined;
@@ -586,78 +1067,69 @@ function SheetCell({
       data-label-height={cell.label.height}
     >
       <title>{accessibleLabel}</title>
-      {character && image && cropRect ? (
-        <svg
-          className={styles.sheetCellImage}
-          x={cell.image.x}
-          y={cell.image.y}
-          width={cell.image.width}
-          height={cell.image.height}
-          viewBox={`${cropRect.x} ${cropRect.y} ${cropRect.width} ${cropRect.height}`}
-          preserveAspectRatio="none"
-          overflow="hidden"
-          data-role="cell-image"
-          data-source-width={image.width}
-          data-source-height={image.height}
-        >
-          <image
-            href={image.thumbnailUrl}
-            x={0}
-            y={0}
-            width={image.width}
-            height={image.height}
-            preserveAspectRatio="none"
-          />
-          <rect
-            data-role="cell-image-bounds"
-            x={cropRect.x}
-            y={cropRect.y}
-            width={cropRect.width}
-            height={cropRect.height}
-            fill="none"
-            pointerEvents="none"
-          />
-        </svg>
-      ) : (
-        <g data-role="empty-placeholder">
-          <rect
-            data-role="placeholder-box"
+      {renderArtwork ? (
+        character && image && cropRect ? (
+          <svg
+            className={styles.sheetCellImage}
             x={cell.image.x}
             y={cell.image.y}
             width={cell.image.width}
             height={cell.image.height}
-            fill="#f8fafc"
-            stroke="#94a3b8"
-            strokeWidth={0.25}
-            strokeDasharray="1.2 0.8"
-          />
-          <text
-            data-role="placeholder-text"
-            x={placeholderLayout.centerX}
-            y={placeholderLayout.baselineY}
-            fontSize={placeholderLayout.fontSizeMm}
-            textAnchor="middle"
-            fontFamily={SHEET_FONT_FAMILY}
-            fill="#64748b"
+            viewBox={`${cropRect.x} ${cropRect.y} ${cropRect.width} ${cropRect.height}`}
+            preserveAspectRatio="none"
+            overflow="hidden"
+            data-role="cell-image"
+            data-source-width={image.width}
+            data-source-height={image.height}
           >
-            {character ? 'Sin imagen' : 'Vacío'}
-          </text>
-        </g>
-      )}
+            <image
+              href={image.thumbnailUrl}
+              x={0}
+              y={0}
+              width={image.width}
+              height={image.height}
+              preserveAspectRatio="none"
+            />
+            <rect
+              data-role="cell-image-bounds"
+              x={cropRect.x}
+              y={cropRect.y}
+              width={cropRect.width}
+              height={cropRect.height}
+              fill="none"
+              pointerEvents="none"
+            />
+          </svg>
+        ) : (
+          <EmptyPlaceholder
+            cell={cell}
+            characterPresent={Boolean(character)}
+            layout={placeholderLayout}
+          />
+        )
+      ) : !character || !image ? (
+        <EmptyPlaceholder
+          cell={cell}
+          characterPresent={Boolean(character)}
+          layout={placeholderLayout}
+        />
+      ) : null}
 
       {character && labelFit ? (
         labelLayout ? (
-          <text
-            data-role="label-text"
-            x={labelLayout.centerX}
-            y={labelLayout.baselineY}
-            fontSize={labelLayout.fontSizeMm}
-            textAnchor="middle"
-            fontFamily={SHEET_FONT_FAMILY}
-            fill="#111827"
-          >
-            {labelFit.text}
-          </text>
+          renderArtwork ? (
+            <text
+              data-role="label-text"
+              x={labelLayout.centerX}
+              y={labelLayout.baselineY}
+              fontSize={labelLayout.fontSizeMm}
+              textAnchor="middle"
+              fontFamily={SHEET_FONT_FAMILY}
+              fill="#111827"
+            >
+              {labelFit.text}
+            </text>
+          ) : null
         ) : blockerLayout ? (
           <g
             data-role="label-blocker"

@@ -1,5 +1,10 @@
 import { evaluateNameFit, type NameFit } from './nameFit';
 import type { CharacterRecord, ImageRecord } from './session';
+import {
+  DEFAULT_SHEET_THEME,
+  getSheetThemeNameFont,
+  type SheetThemeSelection,
+} from './sheetTheme';
 
 export const IMAGE_MISSING_BLOCKER =
   'La imagen del personaje no está disponible.';
@@ -27,8 +32,13 @@ export function evaluateCharacterReadiness(
   character: CharacterRecord,
   image: ImageRecord | undefined,
   position: number | null = null,
+  theme: SheetThemeSelection = DEFAULT_SHEET_THEME,
 ): CharacterReadiness {
-  const nameFit = evaluateNameFit(character.name);
+  const nameFit = evaluateNameFit(
+    character.name,
+    undefined,
+    getSheetThemeNameFont(theme),
+  );
   const imageReady = image !== undefined;
   const nameReady = nameFit.ready;
   const blockers: string[] = [];
@@ -54,6 +64,7 @@ export function deriveReadiness(
   slots: readonly (string | null)[],
   characters: Record<string, CharacterRecord>,
   images: Record<string, ImageRecord>,
+  theme: SheetThemeSelection = DEFAULT_SHEET_THEME,
 ): ReadinessSummary {
   const seen = new Set<string>();
   const entries: CharacterReadiness[] = [];
@@ -75,6 +86,7 @@ export function deriveReadiness(
         character,
         images[character.imageId],
         index + 1,
+        theme,
       ),
     );
   });

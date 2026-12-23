@@ -5,6 +5,14 @@ import {
   type EncodingType,
 } from '@pdf-lib/standard-fonts';
 import type { Rect } from './primitives';
+import {
+  findMissingThemedGlyphs,
+  getThemedFontFace,
+  isThemedFontId,
+  measureThemedText,
+  type PrintFontId,
+  type ThemedFontId,
+} from './printFonts';
 import { GUESSBOARD_TEMPLATE, type BoardTemplate } from './template';
 
 export type LabelShape = 'main' | 'secret';
@@ -38,6 +46,11 @@ export interface LabelFit {
   usableWidthMm: number;
   usableHeightMm: number;
   blocker: LabelFitBlocker | null;
+  /** Set only for themed print faces; legacy Helvetica fits omit these fields. */
+  font?: PrintFontId;
+  advanceWidthMm?: number;
+  ascentMm?: number;
+  descentMm?: number;
 }
 
 export interface NameFit {
@@ -133,6 +146,24 @@ export function layoutLabelText(
     return null;
   }
 
+  if (fit.font && isThemedFontId(fit.font)) {
+    const fontSizeMm = fit.fontSizePt * MM_PER_POINT;
+    const ascentMm = fit.ascentMm ?? 0;
+    const descentMm = fit.descentMm ?? 0;
+    const centerX = labelRect.x + labelRect.width / 2;
+    const centerY = labelRect.y + labelRect.height / 2;
+
+    return {
+      centerX,
+      baselineY: centerY + (ascentMm + descentMm) / 2,
+      fontSizePt: fit.fontSizePt,
+      fontSizeMm,
+      ascentMm,
+      descentMm,
+      lineHeightMm: ascentMm - descentMm,
+    };
+  }
+
   return layoutCenteredText(labelRect, fit.fontSizePt);
 }
 
@@ -174,7 +205,14 @@ export function measureLabelTextWidthUnits(text: string): number {
   return widthUnits;
 }
 
-export function findMissingGlyphs(text: string): string[] {
+export function findMissingGlyphs(
+  text: string,
+  font: PrintFontId = 'helvetica',
+): string[] {
+  if (isThemedFontId(font)) {
+    return findMissingThemedGlyphs(text, font);
+  }
+
   const missing: string[] = [];
 
   for (const character of text) {
@@ -206,6 +244,7 @@ function evaluateLabelFit(
   text: string,
   missingGlyphs: readonly string[],
   target: LabelTarget,
+  font: PrintFontId = 'helvetica',
 ): LabelFit {
   const usableWidthMm = Math.max(
     0,
@@ -254,6 +293,16 @@ function evaluateLabelFit(
     };
   }
 
+  if (isThemedFontId(font)) {
+    return evaluateThemedLabelFit(
+      shape,
+      text,
+      font,
+      usableWidthMm,
+      usableHeightMm,
+    );
+  }
+
   const widthUnits = measureLabelTextWidthUnits(text);
   const heightFitPt = (usableHeightMm * POINTS_PER_MM) / LABEL_LINE_HEIGHT_EM;
   const widthFitPt =
@@ -298,18 +347,109 @@ function evaluateLabelFit(
   };
 }
 
+function evaluateThemedLabelFit(
+  shape: LabelShape,
+  text: string,
+  font: ThemedFontId,
+  usableWidthMm: number,
+  usableHeightMm: number,
+): LabelFit {
+  const face = getThemedFontFace(font);
+  const { unitsPerEm } = face.metrics;
+  const measurement = measureThemedText(text, font);
+  const pointsPerMm = POINTS_PER_MM;
+  const widthFitPt =
+    measurement.requiredWidthUnits > 0
+      ? (usableWidthMm * pointsPerMm * unitsPerEm) /
+        measurement.requiredWidthUnits
+      : Number.POSITIVE_INFINITY;
+  const heightFitPt =
+    measurement.spanHeightUnits > 0
+      ? (usableHeightMm * pointsPerMm * unitsPerEm) /
+        measurement.spanHeightUnits
+      : Number.POSITIVE_INFINITY;
+  const rawFittedPt = Math.min(
+    LABEL_BASE_FONT_SIZE_PT,
+    widthFitPt,
+    heightFitPt,
+  );
+  const fittedPt = Math.floor(rawFittedPt * 10 + 1e-9) / 10;
+
+  if (fittedPt >= LABEL_MIN_FONT_SIZE_PT) {
+    const widthMm =
+      (measurement.requiredWidthUnits / unitsPerEm) * fittedPt * MM_PER_POINT;
+    const heightMm =
+      (measurement.spanHeightUnits / unitsPerEm) * fittedPt * MM_PER_POINT;
+
+    return {
+      shape,
+      text,
+      fits: true,
+      fontSizePt: fittedPt,
+      shrunk: fittedPt < LABEL_BASE_FONT_SIZE_PT - 1e-6,
+      widthMm,
+      heightMm,
+      usableWidthMm,
+      usableHeightMm,
+      blocker: null,
+      font,
+      advanceWidthMm:
+        (measurement.advanceWidthUnits / unitsPerEm) * fittedPt * MM_PER_POINT,
+      ascentMm:
+        (measurement.spanMaxYUnits / unitsPerEm) * fittedPt * MM_PER_POINT,
+      descentMm:
+        (measurement.spanMinYUnits / unitsPerEm) * fittedPt * MM_PER_POINT,
+    };
+  }
+
+  const widthMm =
+    (measurement.requiredWidthUnits / unitsPerEm) *
+    LABEL_MIN_FONT_SIZE_PT *
+    MM_PER_POINT;
+  const heightMm =
+    (measurement.spanHeightUnits / unitsPerEm) *
+    LABEL_MIN_FONT_SIZE_PT *
+    MM_PER_POINT;
+
+  return {
+    shape,
+    text,
+    fits: false,
+    fontSizePt: LABEL_MIN_FONT_SIZE_PT,
+    shrunk: false,
+    widthMm,
+    heightMm,
+    usableWidthMm,
+    usableHeightMm,
+    blocker: createBlocker(
+      'overflow',
+      'No cabe en la etiqueta',
+      `No cabe en la etiqueta ${SHAPE_DESCRIPTIONS[shape]} al tamaño mínimo de ${formatMeasurement(LABEL_MIN_FONT_SIZE_PT)} pt: ocupa ${formatMeasurement(widthMm)} × ${formatMeasurement(heightMm)} mm y el espacio útil es ${formatMeasurement(usableWidthMm)} × ${formatMeasurement(usableHeightMm)} mm.`,
+    ),
+    font,
+  };
+}
+
 export function evaluateNameFit(
   raw: string,
   targets: LabelTargets = GUESSBOARD_LABEL_TARGETS,
+  font: PrintFontId = 'helvetica',
 ): NameFit {
   const text = normalizeNameForLabel(raw);
-  const missingGlyphs = findMissingGlyphs(text);
-  const main = evaluateLabelFit('main', text, missingGlyphs, targets.main);
+  const missingGlyphs = findMissingGlyphs(text, font);
+  const main = evaluateLabelFit(
+    'main',
+    text,
+    missingGlyphs,
+    targets.main,
+    font,
+  );
   const secret = evaluateLabelFit(
     'secret',
     text,
     missingGlyphs,
     targets.secret,
+    font,
   );
   const blockers: string[] = [];
 

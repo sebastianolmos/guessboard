@@ -30,6 +30,11 @@ import {
   type ImageRecord,
 } from '../domain/session';
 import {
+  DEFAULT_SHEET_THEME,
+  resolveSheetTheme,
+  type SheetThemeSelection,
+} from '../domain/sheetTheme';
+import {
   SessionStoreContext,
   useSessionStore,
 } from '../session/sessionContext';
@@ -40,6 +45,7 @@ import { NameEditor } from './NameEditor';
 interface FramingEditorProps {
   character: CharacterRecord;
   image: ImageRecord;
+  theme?: SheetThemeSelection;
 }
 
 const CROPPER_DISPLAY_HEIGHT = 244;
@@ -52,7 +58,12 @@ function roundZoom(zoom: number): number {
   return Math.round(zoom * 100) / 100;
 }
 
-export function FramingEditor({ character, image }: FramingEditorProps) {
+export function FramingEditor({
+  character,
+  image,
+  theme = DEFAULT_SHEET_THEME,
+}: FramingEditorProps) {
+  const resolvedTheme = resolveSheetTheme(theme);
   const setCharacterFraming = useSessionStore(
     (state) => state.setCharacterFraming,
   );
@@ -80,7 +91,11 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
         renderedMediaSize,
       )
     : { x: 0, y: 0 };
-  const nameFit = evaluateNameFit(character.name);
+  const nameFit = evaluateNameFit(
+    character.name,
+    undefined,
+    resolvedTheme.nameFont,
+  );
   const displayName = getCharacterDisplayName(character.name);
 
   useEffect(() => {
@@ -298,6 +313,7 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
               rect={framing.main}
               aspect={GUESSBOARD_CROP_TARGETS.main.aspect}
               labelFit={nameFit.main}
+              theme={theme}
             />
             <CropPreview
               label="Tarjeta secreta"
@@ -308,6 +324,7 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
               rect={framing.secret}
               aspect={GUESSBOARD_CROP_TARGETS.secret.aspect}
               labelFit={nameFit.secret}
+              theme={theme}
             />
           </div>
         </div>
