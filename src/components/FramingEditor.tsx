@@ -45,6 +45,10 @@ function formatZoom(zoom: number): string {
   return zoom.toFixed(1).replace('.', ',');
 }
 
+function roundZoom(zoom: number): number {
+  return Math.round(zoom * 100) / 100;
+}
+
 export function FramingEditor({ character, image }: FramingEditorProps) {
   const setCharacterFraming = useSessionStore(
     (state) => state.setCharacterFraming,
@@ -126,7 +130,11 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
   }
 
   function applyZoom(nextZoom: number) {
-    setCharacterFraming(character.id, currentCharacter().focalPoint, nextZoom);
+    setCharacterFraming(
+      character.id,
+      currentCharacter().focalPoint,
+      roundZoom(nextZoom),
+    );
   }
 
   function handleCropperKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -246,8 +254,10 @@ export function FramingEditor({ character, image }: FramingEditorProps) {
 
         <p className={styles.cropperHint}>
           Arrastra la imagen o usa las flechas del teclado para desplazarla.
-          Amplía con la rueda, el deslizador, los botones + y − o las teclas + y
-          −. Los cambios se aplican al instante.
+          Amplía o aleja con la rueda, el deslizador, los botones + y − o las
+          teclas + y −. Si alejas por debajo de 1×, la imagen se ajusta dentro
+          del marco y el espacio libre se rellena en blanco por ahora. Los
+          cambios se aplican al instante.
         </p>
 
         <div className={styles.framingActions}>

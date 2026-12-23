@@ -275,6 +275,152 @@ test('frames both previews and the navigation thumbnail with immediate persisten
   expect(errors).toEqual([]);
 });
 
+test('zooms out below unit with a white background across previews, thumbnail and sheet', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.goto('/guessboard/');
+  const png = await createCanvasImage(page, 600, 400);
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([{ name: 'foto.png', mimeType: 'image/png', buffer: png }]);
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'foto' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Seleccionar a foto' }).click();
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Editor' })
+    .click();
+
+  const slider = page.getByLabel('Zoom');
+  const resetButton = page.getByRole('button', {
+    name: 'Restablecer encuadre',
+  });
+  await expect(slider).toHaveAttribute('min', '0.2');
+  await expect(slider).toHaveAttribute('max', '4');
+  await expect(resetButton).toBeDisabled();
+  await expect(page.getByText(/Si alejas por debajo de 1×/)).toBeVisible();
+
+  await slider.focus();
+  await page.keyboard.press('Home');
+  await expect(slider).toHaveValue('0.2');
+  await expect(page.getByText('0,2×', { exact: true })).toBeVisible();
+  await expect(resetButton).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Alejar' })).toBeDisabled();
+
+  const mainPreview = page.getByRole('img', {
+    name: 'Vista previa principal de foto',
+  });
+  const secretPreview = page.getByRole('img', {
+    name: 'Vista previa secreta de foto',
+  });
+
+  for (const preview of [mainPreview, secretPreview]) {
+    const metrics = await preview.evaluate((image) => {
+      const frame = image.parentElement;
+
+      if (!frame) {
+        throw new Error('Preview frame missing.');
+      }
+
+      const imageRect = image.getBoundingClientRect();
+      const frameRect = frame.getBoundingClientRect();
+      return {
+        left: imageRect.left - frameRect.left,
+        right: frameRect.right - imageRect.right,
+        top: imageRect.top - frameRect.top,
+        bottom: frameRect.bottom - imageRect.bottom,
+        background: getComputedStyle(frame).backgroundColor,
+      };
+    });
+
+    expect(metrics.left).toBeGreaterThan(2);
+    expect(metrics.right).toBeGreaterThan(2);
+    expect(metrics.top).toBeGreaterThan(2);
+    expect(metrics.bottom).toBeGreaterThan(2);
+    expect(metrics.background).toBe('rgb(255, 255, 255)');
+  }
+
+  const cropperMetrics = await page
+    .getByTestId('container')
+    .evaluate((container) => {
+      const image = container.querySelector('img');
+
+      if (!image) {
+        throw new Error('Cropper image missing.');
+      }
+
+      const imageRect = image.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      return {
+        left: imageRect.left - containerRect.left,
+        right: containerRect.right - imageRect.right,
+        top: imageRect.top - containerRect.top,
+        bottom: containerRect.bottom - imageRect.bottom,
+        background: getComputedStyle(container).backgroundColor,
+      };
+    });
+  expect(cropperMetrics.left).toBeGreaterThan(2);
+  expect(cropperMetrics.right).toBeGreaterThan(2);
+  expect(cropperMetrics.top).toBeGreaterThan(2);
+  expect(cropperMetrics.bottom).toBeGreaterThan(2);
+  expect(cropperMetrics.background).toBe('rgb(255, 255, 255)');
+
+  const navigationThumbnail = page
+    .getByRole('button', { name: 'Posición 1: foto' })
+    .locator('img');
+  expect(await previewStyle(navigationThumbnail)).toEqual(
+    await previewStyle(mainPreview),
+  );
+  const thumbnailBackground = await navigationThumbnail.evaluate((image) => {
+    const frame = image.parentElement;
+    return frame ? getComputedStyle(frame).backgroundColor : '';
+  });
+  expect(thumbnailBackground).toBe('rgb(255, 255, 255)');
+
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Lámina' })
+    .click();
+
+  const sheet = page.getByTestId('sheet-preview');
+  await expect(sheet).toBeVisible();
+
+  for (const cellSelector of [
+    '[data-cell-kind="main"][data-cell-index="0"] [data-role="cell-image"]',
+    '[data-cell-kind="secret"][data-main-position="1"] [data-role="cell-image"]',
+  ]) {
+    const cellImage = sheet.locator(cellSelector);
+    const viewBox = (await cellImage.getAttribute('viewBox')) ?? '';
+    const [x, y, width, height] = viewBox.split(' ').map(Number);
+
+    expect(x).toBeLessThan(0);
+    expect(y).toBeLessThan(0);
+    expect(width).toBeGreaterThan(600);
+    expect(height).toBeGreaterThan(400);
+    await expect(cellImage.locator('image')).toHaveAttribute('x', '0');
+    await expect(cellImage.locator('image')).toHaveAttribute('y', '0');
+    await expect(cellImage.locator('image')).toHaveAttribute('width', '600');
+    await expect(cellImage.locator('image')).toHaveAttribute('height', '400');
+  }
+
+  await expect(sheet.locator('rect').first()).toHaveAttribute(
+    'fill',
+    '#ffffff',
+  );
+  expect(errors).toEqual([]);
+});
+
 test('warns about low resolution without a confirmation step', async ({
   page,
 }) => {

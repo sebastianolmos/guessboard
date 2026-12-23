@@ -6,6 +6,7 @@ import {
 import {
   GUESSBOARD_CROP_TARGETS,
   MAX_ZOOM,
+  MIN_ZOOM,
   calculateFraming,
 } from '../domain/crop';
 import {
@@ -395,6 +396,30 @@ describe('session store framing', () => {
     character = harness.store.getState().characters[characterId!]!;
     expect(character.focalPoint).toEqual({ x: 0.5, y: 0.5 });
     expect(character.zoom).toBe(1);
+  });
+
+  it('stores zoom below unit, clamps to the minimum and resets to unit zoom', async () => {
+    const harness = createHarness();
+    await harness.store.getState().importFiles([makeFile('panorama.jpg')]);
+    const [characterId] = Object.keys(harness.store.getState().characters);
+
+    harness.store
+      .getState()
+      .setCharacterFraming(characterId!, { x: 0, y: 1 }, 0.5);
+    let character = harness.store.getState().characters[characterId!]!;
+    expect(character.zoom).toBe(0.5);
+    expect(character.focalPoint).toEqual({ x: 0.5, y: 0.5 });
+
+    harness.store
+      .getState()
+      .setCharacterFraming(characterId!, { x: 0.5, y: 0.5 }, 0.05);
+    character = harness.store.getState().characters[characterId!]!;
+    expect(character.zoom).toBe(MIN_ZOOM);
+
+    harness.store.getState().resetCharacterFraming(characterId!);
+    character = harness.store.getState().characters[characterId!]!;
+    expect(character.zoom).toBe(1);
+    expect(character.focalPoint).toEqual({ x: 0.5, y: 0.5 });
   });
 
   it('normalizes zoom bounds and invalid framing input and ignores unknown characters', async () => {

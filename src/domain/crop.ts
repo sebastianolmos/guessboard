@@ -4,11 +4,12 @@ import type { FocalPoint } from './session';
 import { GUESSBOARD_TEMPLATE, type BoardTemplate } from './template';
 
 export const TARGET_DPI = 300;
-export const MIN_ZOOM = 1;
+/** Below 1 the frame is larger than the image and shows the provisional white background. */
+export const MIN_ZOOM = 0.2;
 export const MAX_ZOOM = 4;
 export const ZOOM_STEP = 0.1;
 export const DEFAULT_FOCAL_POINT: FocalPoint = { x: 0.5, y: 0.5 };
-export const DEFAULT_ZOOM = MIN_ZOOM;
+export const DEFAULT_ZOOM = 1;
 
 export interface CropTarget {
   aspect: number;
@@ -88,7 +89,7 @@ export function deriveCropTargets(template: BoardTemplate): CropTargets {
 export const GUESSBOARD_CROP_TARGETS = deriveCropTargets(GUESSBOARD_TEMPLATE);
 
 export function clampZoom(zoom: number): number {
-  if (!Number.isFinite(zoom)) {
+  if (!Number.isFinite(zoom) || zoom <= 0) {
     return DEFAULT_ZOOM;
   }
 

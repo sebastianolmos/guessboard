@@ -1019,7 +1019,7 @@ describe('Editor framing', () => {
     expect(
       screen.getByRole('button', { name: 'Restablecer encuadre' }),
     ).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Alejar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Alejar' })).toBeEnabled();
     expect(
       screen.getByText('Resolución suficiente para las dos vistas a 300 DPI.'),
     ).toBeInTheDocument();
@@ -1084,6 +1084,65 @@ describe('Editor framing', () => {
     expect(
       screen.getByRole('button', { name: 'Restablecer encuadre' }),
     ).toBeDisabled();
+  });
+
+  it('zooms out below 1 with white margins in previews and the navigation thumbnail', async () => {
+    const harness = await importAndOpenEditor();
+    const characterId = Object.keys(harness.store.getState().characters)[0]!;
+    const slider = screen.getByLabelText('Zoom');
+    const resetButton = screen.getByRole('button', {
+      name: 'Restablecer encuadre',
+    });
+
+    expect(slider).toHaveAttribute('min', '0.2');
+    expect(slider).toHaveAttribute('max', '4');
+    expect(screen.getByText(/Si alejas por debajo de 1×/)).toBeInTheDocument();
+
+    fireEvent.change(slider, { target: { value: '0.5' } });
+
+    expect(slider).toHaveValue('0.5');
+    expect(screen.getByText('0,5×')).toBeInTheDocument();
+    expect(resetButton).toBeEnabled();
+    expect(harness.store.getState().characters[characterId]?.zoom).toBe(0.5);
+    expect(
+      harness.store.getState().characters[characterId]?.focalPoint,
+    ).toEqual({ x: 0.5, y: 0.5 });
+
+    const mainPreview = screen.getByRole('img', {
+      name: 'Vista previa principal de foto',
+    });
+    const secretPreview = screen.getByRole('img', {
+      name: 'Vista previa secreta de foto',
+    });
+    const jumpImage = screen
+      .getByRole('button', { name: 'Posición 1: foto' })
+      .querySelector('img');
+
+    expect(jumpImage).not.toBeNull();
+
+    for (const preview of [mainPreview, secretPreview, jumpImage!]) {
+      expect(Number.parseFloat(preview.style.left)).toBeGreaterThan(0);
+      expect(Number.parseFloat(preview.style.top)).toBeGreaterThan(0);
+      expect(Number.parseFloat(preview.style.width)).toBeLessThan(100);
+      expect(Number.parseFloat(preview.style.height)).toBeLessThan(100);
+    }
+
+    expect(jumpImage?.style.left).toBe(mainPreview.style.left);
+    expect(jumpImage?.style.top).toBe(mainPreview.style.top);
+    expect(jumpImage?.style.width).toBe(mainPreview.style.width);
+    expect(jumpImage?.style.height).toBe(mainPreview.style.height);
+
+    fireEvent.change(slider, { target: { value: '0.2' } });
+
+    expect(screen.getByText('0,2×')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Alejar' })).toBeDisabled();
+
+    fireEvent.click(resetButton);
+
+    expect(slider).toHaveValue('1');
+    expect(screen.getByText('1,0×')).toBeInTheDocument();
+    expect(harness.store.getState().characters[characterId]?.zoom).toBe(1);
+    expect(resetButton).toBeDisabled();
   });
 
   it('keeps framing across navigation and view changes without confirmation', async () => {

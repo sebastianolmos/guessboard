@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_ZOOM,
   GUESSBOARD_CROP_TARGETS,
   MAX_ZOOM,
+  MIN_ZOOM,
   calculateFraming,
   clampFocalPoint,
   clampZoom,
@@ -103,6 +105,70 @@ describe('crop targets and framing geometry', () => {
     expect(framing.secret.y).toBeCloseTo((900 - 600 / secretAspect) / 2, 9);
     expectInside(framing.main, source.width, source.height);
     expectInside(framing.secret, source.width, source.height);
+  });
+
+  it('zooms below unit to contain the image with centered white margins', () => {
+    const source = { width: 1200, height: 800 };
+
+    expect(DEFAULT_ZOOM).toBe(1);
+    expect(MIN_ZOOM).toBeLessThan(1);
+    expect(MIN_ZOOM).toBeGreaterThan(0);
+
+    const oneAxisOut = calculateFraming(source, targets, {
+      focalPoint: { x: 0, y: 1 },
+      zoom: 0.8,
+    });
+
+    expect(oneAxisOut.zoom).toBe(0.8);
+    expect(oneAxisOut.focalPoint.y).toBeCloseTo(0.5, 12);
+    expect(oneAxisOut.main.width).toBeCloseTo((800 * mainAspect) / 0.8, 9);
+    expect(oneAxisOut.main.height).toBeCloseTo(1000, 9);
+    expect(oneAxisOut.main.y).toBeCloseTo(-100, 9);
+    expect(oneAxisOut.main.y + oneAxisOut.main.height / 2).toBeCloseTo(400, 9);
+    expect(oneAxisOut.main.x).toBeCloseTo(0, 9);
+    expect(oneAxisOut.secret.y).toBeCloseTo(-100, 9);
+    expect(oneAxisOut.focalPoint.x).toBeGreaterThan(0);
+    expect(oneAxisOut.focalPoint.x).toBeLessThan(0.5);
+
+    const bothAxesOut = calculateFraming(source, targets, {
+      focalPoint: { x: 0, y: 1 },
+      zoom: 0.5,
+    });
+
+    expect(bothAxesOut.focalPoint).toEqual({ x: 0.5, y: 0.5 });
+    expect(bothAxesOut.main.width).toBeCloseTo((800 * mainAspect) / 0.5, 9);
+    expect(bothAxesOut.main.height).toBeCloseTo(1600, 9);
+    expect(bothAxesOut.main.x).toBeLessThan(0);
+    expect(bothAxesOut.main.y).toBeLessThan(0);
+    expect(bothAxesOut.main.x + bothAxesOut.main.width).toBeGreaterThan(
+      source.width,
+    );
+    expect(bothAxesOut.main.y + bothAxesOut.main.height).toBeGreaterThan(
+      source.height,
+    );
+    expect(bothAxesOut.secret.x).toBeLessThan(0);
+    expect(bothAxesOut.secret.y).toBeLessThan(0);
+    expect(bothAxesOut.secret.x + bothAxesOut.secret.width).toBeGreaterThan(
+      source.width,
+    );
+    expect(bothAxesOut.secret.y + bothAxesOut.secret.height).toBeGreaterThan(
+      source.height,
+    );
+    expect(bothAxesOut.main.x + bothAxesOut.main.width / 2).toBeCloseTo(600, 9);
+    expect(bothAxesOut.main.y + bothAxesOut.main.height / 2).toBeCloseTo(
+      400,
+      9,
+    );
+
+    const lowest = calculateFraming(source, targets, {
+      focalPoint: { x: 1, y: 0 },
+      zoom: MIN_ZOOM,
+    });
+
+    expect(lowest.zoom).toBe(MIN_ZOOM);
+    expect(lowest.focalPoint).toEqual({ x: 0.5, y: 0.5 });
+    expect(lowest.main.x + lowest.main.width).toBeGreaterThan(source.width);
+    expect(lowest.main.y + lowest.main.height).toBeGreaterThan(source.height);
   });
 
   it('keeps an intermediate source aspect between the two template aspects', () => {
@@ -216,6 +282,8 @@ describe('crop clamping', () => {
     expect(clamped.y).toBeLessThanOrEqual(1);
     expect(clampZoom(0)).toBe(1);
     expect(clampZoom(-3)).toBe(1);
+    expect(clampZoom(MIN_ZOOM / 2)).toBe(MIN_ZOOM);
+    expect(clampZoom(0.5)).toBe(0.5);
     expect(clampZoom(2.5)).toBe(2.5);
     expect(clampZoom(99)).toBe(MAX_ZOOM);
     expect(clampZoom(Number.NaN)).toBe(1);
@@ -269,6 +337,30 @@ describe('crop quality thresholds', () => {
     });
     expect(atTriple.quality.main.lowResolution).toBe(true);
     expect(atTriple.quality.secret.lowResolution).toBe(true);
+  });
+
+  it('allows zooming out below unit to clear low-resolution warnings', () => {
+    const source = { width: 300, height: 200 };
+    const atUnit = calculateFraming(source, targets, {
+      focalPoint: { x: 0.5, y: 0.5 },
+      zoom: 1,
+    });
+
+    expect(atUnit.quality.main.lowResolution).toBe(true);
+    expect(atUnit.quality.secret.lowResolution).toBe(true);
+
+    const zoomedOut = calculateFraming(source, targets, {
+      focalPoint: { x: 0.5, y: 0.5 },
+      zoom: 0.5,
+    });
+
+    expect(zoomedOut.quality.main.available.width).toBeCloseTo(
+      (200 * mainAspect) / 0.5,
+      9,
+    );
+    expect(zoomedOut.quality.main.available.height).toBeCloseTo(400, 9);
+    expect(zoomedOut.quality.main.lowResolution).toBe(false);
+    expect(zoomedOut.quality.secret.lowResolution).toBe(false);
   });
 
   it('compares floating crop pixels against nearest whole pixel targets', () => {
