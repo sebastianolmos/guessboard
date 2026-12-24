@@ -89,7 +89,7 @@
 
 .navButton[aria-current='step'] {
   background: var(--color-sky-tint);
-  border-color: var(--color-sky);
+  border-color: var(--color-violet);
   box-shadow: inset 0 -3px 0 var(--color-sky);
   color: var(--color-navy);
 }
@@ -289,6 +289,7 @@
 .workspace.workspaceSheet {
   width: min(100%, 1224px);
   padding-top: 16px;
+  padding-bottom: 12px;
 }
 
 .panel {
@@ -1491,7 +1492,7 @@
   color: var(--color-blue-icon);
   font: inherit;
   background: #fbfdff;
-  border: 2px dashed var(--color-sky);
+  border: 2px dashed var(--color-blue-icon);
   cursor: pointer;
 }
 
@@ -2672,12 +2673,14 @@
 
 .sheetPreviewPanel {
   align-content: start;
+  gap: 8px;
+  padding: 8px 24px;
 }
 
 .sheetInspector {
   align-content: start;
-  gap: 6px;
-  padding: 16px;
+  gap: 4px;
+  padding: 12px 16px;
 }
 
 .sheetToolbar {
@@ -2698,7 +2701,7 @@
 }
 
 .sheetToolbar .sheetSideSwitch {
-  padding: 4px;
+  padding: 2px;
   border-radius: 999px;
 }
 
@@ -2735,7 +2738,7 @@
 .sheetContextBar {
   display: grid;
   gap: 10px;
-  padding-top: 4px;
+  padding-top: 0;
 }
 
 .sheetArrangementStatus {
@@ -2771,8 +2774,8 @@
 
 .inspectorSection {
   display: grid;
-  gap: 6px;
-  padding-bottom: 10px;
+  gap: 4px;
+  padding-bottom: 6px;
   border-bottom: 1px solid var(--color-divider);
 }
 
@@ -2787,7 +2790,7 @@
 
 .sheetTitleField {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 
 .sheetTitleField .textInput {
@@ -2858,8 +2861,8 @@
 
 .sheetReadiness {
   display: grid;
-  gap: 8px;
-  padding-bottom: 10px;
+  gap: 6px;
+  padding-bottom: 6px;
   border-bottom: 1px solid var(--color-divider);
 }
 
@@ -2900,7 +2903,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
   color: var(--color-success);
   font-weight: 700;
   font-size: 1rem;
@@ -2912,7 +2915,7 @@
 
 .sheetExportCard {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   padding: 10px;
   background: var(--page);
   border: 1px solid var(--color-divider);
@@ -3255,14 +3258,34 @@
   width: min(100%, 1120px);
 }
 
+@media (min-width: 1200px) {
+  .workspace.workspaceSheet {
+    padding-bottom: 4px;
+  }
+}
+
 @media (max-width: 1199px) {
   .sheetLayout {
     gap: 20px;
   }
 
-  .sheetPreviewPanel,
+  .sheetPreviewPanel {
+    padding: 10px 20px;
+  }
+
   .sheetInspector {
-    padding: 20px;
+    padding: 12px 16px;
+  }
+
+  .themePickerActions {
+    gap: 8px;
+  }
+
+  .themePickerActions > button {
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 1rem;
+    white-space: nowrap;
   }
 }
 
@@ -3272,7 +3295,10 @@
     gap: 16px;
   }
 
-  .sheetPreviewPanel,
+  .sheetPreviewPanel {
+    padding: 12px 16px;
+  }
+
   .sheetInspector {
     padding: 16px;
   }

@@ -401,7 +401,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
               ? 'No se pudieron cargar las fuentes del tema. Reintenta o elige Sin tema.'
               : 'Cargando las fuentes del tema para preparar la descarga…'
             : exportReady
-              ? 'Todo listo para descargar la lámina final. La página 1 es el lado azul y la página 2 el lado rojo.'
+              ? 'Listo. Página 1: azul · Página 2: rojo.'
               : !readiness.ready
                 ? 'La descarga se habilita cuando los 24 personajes están completos.'
                 : 'La descarga se habilita cuando el título de la lámina es imprimible y cabe en la barra.';
@@ -751,7 +751,7 @@ export function SheetView({ headingRef }: SheetViewProps) {
                   aria-describedby="sheet-title-hint"
                   disabled={exportStatus === 'working'}
                 />
-                <p id="sheet-title-hint" className={styles.fieldHint}>
+                <p id="sheet-title-hint" className={styles.visuallyHidden}>
                   Se muestra en la barra de título de ambos lados cuando la
                   opción está activada.
                 </p>
