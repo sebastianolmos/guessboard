@@ -58,6 +58,72 @@ function roundZoom(zoom: number): number {
   return Math.round(zoom * 100) / 100;
 }
 
+interface EditorObjectUrlEntry {
+  url: string;
+  references: number;
+}
+
+const editorObjectUrls = new WeakMap<Blob, EditorObjectUrlEntry>();
+
+function acquireEditorImageUrl(blob: Blob): string | null {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return null;
+  }
+
+  const existing = editorObjectUrls.get(blob);
+
+  if (existing) {
+    existing.references += 1;
+    return existing.url;
+  }
+
+  try {
+    const url = URL.createObjectURL(blob);
+    editorObjectUrls.set(blob, { url, references: 1 });
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function releaseEditorImageUrl(blob: Blob, url: string): void {
+  const entry = editorObjectUrls.get(blob);
+
+  if (!entry || entry.url !== url) {
+    return;
+  }
+
+  entry.references -= 1;
+
+  if (entry.references > 0) {
+    return;
+  }
+
+  editorObjectUrls.delete(blob);
+
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function useEditorImageUrl(image: ImageRecord): string {
+  const [objectUrl] = useState<string | null>(() =>
+    image.format === 'gif' ? null : acquireEditorImageUrl(image.original),
+  );
+
+  useEffect(() => {
+    if (!objectUrl) {
+      return;
+    }
+
+    return () => {
+      releaseEditorImageUrl(image.original, objectUrl);
+    };
+  }, [image.original, objectUrl]);
+
+  return objectUrl ?? image.thumbnailUrl;
+}
+
 export function FramingEditor({
   character,
   image,
@@ -71,6 +137,7 @@ export function FramingEditor({
     (state) => state.resetCharacterFraming,
   );
   const sessionStore = useContext(SessionStoreContext);
+  const editorImageUrl = useEditorImageUrl(image);
   const zoomInputId = useId();
   const [mediaSize, setMediaSize] = useState<MediaSize | null>(null);
   const mediaSizeRef = useRef<MediaSize | null>(null);
@@ -212,7 +279,7 @@ export function FramingEditor({
             >
               <Cropper
                 key={`${character.id}:${image.id}`}
-                image={image.thumbnailUrl}
+                image={editorImageUrl}
                 crop={cropOffset}
                 zoom={framing.zoom}
                 aspect={framing.aspect}
@@ -308,7 +375,7 @@ export function FramingEditor({
               label="Tablero"
               labelAriaLabel="Etiqueta principal"
               alt={`Vista previa principal de ${displayName}`}
-              imageUrl={image.thumbnailUrl}
+              imageUrl={editorImageUrl}
               source={source}
               rect={framing.main}
               aspect={GUESSBOARD_CROP_TARGETS.main.aspect}
@@ -319,7 +386,7 @@ export function FramingEditor({
               label="Tarjeta secreta"
               labelAriaLabel="Etiqueta secreta"
               alt={`Vista previa secreta de ${displayName}`}
-              imageUrl={image.thumbnailUrl}
+              imageUrl={editorImageUrl}
               source={source}
               rect={framing.secret}
               aspect={GUESSBOARD_CROP_TARGETS.secret.aspect}

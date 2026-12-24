@@ -6,7 +6,7 @@ import { GUESSBOARD_TEMPLATE, type BoardTemplate } from './template';
 export const TARGET_DPI = 300;
 /** Below 1 the frame is larger than the image and shows the provisional white background. */
 export const MIN_ZOOM = 0.2;
-export const MAX_ZOOM = 4;
+export const MAX_ZOOM = 4.5;
 export const ZOOM_STEP = 0.1;
 export const DEFAULT_FOCAL_POINT: FocalPoint = { x: 0.5, y: 0.5 };
 export const DEFAULT_ZOOM = 1;

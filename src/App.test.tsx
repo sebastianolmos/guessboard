@@ -1225,6 +1225,80 @@ describe('Editor framing', () => {
     return harness;
   }
 
+  it('uses the original image for framing and previews while keeping thumbnails in the strip', async () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    let nextOriginalUrl = 0;
+    const createObjectURL = vi.fn(() => {
+      nextOriginalUrl += 1;
+      return `blob:original-${nextOriginalUrl}`;
+    });
+    const revokeObjectURL = vi.fn();
+
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: createObjectURL,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: revokeObjectURL,
+    });
+
+    try {
+      const harness = await importAndOpenEditor();
+      const characterId = Object.keys(harness.store.getState().characters)[0]!;
+      const original =
+        harness.store.getState().images[
+          harness.store.getState().characters[characterId]!.imageId
+        ]!.original;
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('img', { name: 'Vista previa principal de foto' }),
+        ).toHaveAttribute('src', 'blob:original-1');
+      });
+      expect(
+        screen.getByRole('img', { name: 'Vista previa secreta de foto' }),
+      ).toHaveAttribute('src', 'blob:original-1');
+      expect(
+        screen.getByTestId('container').querySelector('img'),
+      ).toHaveAttribute('src', 'blob:original-1');
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(createObjectURL).toHaveBeenCalledWith(original);
+
+      const jumpImage = screen
+        .getByRole('button', { name: 'Posición 1: foto' })
+        .querySelector('img');
+      expect(jumpImage).toHaveAttribute('src', 'blob:thumbnail-1');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Personajes' }));
+      await waitFor(() => {
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-1');
+      });
+    } finally {
+      if (originalCreateObjectURL) {
+        Object.defineProperty(URL, 'createObjectURL', {
+          configurable: true,
+          writable: true,
+          value: originalCreateObjectURL,
+        });
+      } else {
+        delete (URL as unknown as Record<string, unknown>).createObjectURL;
+      }
+      if (originalRevokeObjectURL) {
+        Object.defineProperty(URL, 'revokeObjectURL', {
+          configurable: true,
+          writable: true,
+          value: originalRevokeObjectURL,
+        });
+      } else {
+        delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+      }
+    }
+  });
+
   it('shows two live previews, applies framing immediately to previews and thumbnails, and resets it', async () => {
     const harness = await importAndOpenEditor();
     const characterId = Object.keys(harness.store.getState().characters)[0]!;
@@ -1338,7 +1412,7 @@ describe('Editor framing', () => {
     });
 
     expect(slider).toHaveAttribute('min', '0.2');
-    expect(slider).toHaveAttribute('max', '4');
+    expect(slider).toHaveAttribute('max', '4.5');
     expect(screen.getByText(/Si alejas por debajo de 1×/)).toBeInTheDocument();
 
     fireEvent.change(slider, { target: { value: '0.5' } });

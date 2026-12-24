@@ -203,7 +203,7 @@ test('frames both previews and the navigation thumbnail with immediate persisten
 
   await slider.focus();
   await page.keyboard.press('End');
-  await expect(page.getByText('4,0×', { exact: true })).toBeVisible();
+  await expect(page.getByText('4,5×', { exact: true })).toBeVisible();
   await expect(resetButton).toBeEnabled();
   await expect(
     page.getByText('Puede verse borrosa al imprimir. Puedes usarla igual.'),
@@ -215,18 +215,18 @@ test('frames both previews and the navigation thumbnail with immediate persisten
   await expect(technicalDetails).toBeVisible();
   await expect(
     page.getByText(
-      /Vista principal: la zona de recorte ofrece 109 × 100 px; se recomiendan 301 × 274 px a 300 DPI\./,
+      /Vista principal: la zona de recorte ofrece 97 × 88 px; se recomiendan 301 × 274 px a 300 DPI\./,
     ),
   ).not.toBeVisible();
   await technicalDetails.click();
   await expect(
     page.getByText(
-      /Vista principal: la zona de recorte ofrece 109 × 100 px; se recomiendan 301 × 274 px a 300 DPI\./,
+      /Vista principal: la zona de recorte ofrece 97 × 88 px; se recomiendan 301 × 274 px a 300 DPI\./,
     ),
   ).toBeVisible();
   await expect(
     page.getByText(
-      /Vista secreta: la zona de recorte ofrece 102 × 100 px; se recomiendan 244 × 239 px a 300 DPI\./,
+      /Vista secreta: la zona de recorte ofrece 91 × 88 px; se recomiendan 244 × 239 px a 300 DPI\./,
     ),
   ).toBeVisible();
   expect(await previewStyle(navigationThumbnail)).toEqual(
@@ -362,6 +362,88 @@ test('frames both previews and the navigation thumbnail with immediate persisten
   expect(errors).toEqual([]);
 });
 
+test('uses the full-resolution original for framing and previews', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  const png = await createCanvasImage(page, 1536, 1024);
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([{ name: 'atlas.png', mimeType: 'image/png', buffer: png }]);
+  await expect(
+    page.getByRole('heading', { level: 4, name: 'atlas' }),
+  ).toBeVisible();
+  const thumbnail = page.getByRole('img', { name: 'Miniatura de atlas' });
+  await expect
+    .poll(() =>
+      thumbnail.evaluate((image: HTMLImageElement) => ({
+        width: image.naturalWidth,
+        height: image.naturalHeight,
+      })),
+    )
+    .toEqual({ width: 320, height: 213 });
+  await page
+    .getByRole('navigation', { name: 'Vistas de GuessBoard' })
+    .getByRole('button', { name: 'Editar' })
+    .click();
+
+  const cropArea = page.getByRole('group', { name: /Área de encuadre/ });
+  await expect(cropArea).toBeVisible();
+  const mainPreview = page.getByRole('img', {
+    name: 'Vista previa principal de atlas',
+  });
+  const secretPreview = page.getByRole('img', {
+    name: 'Vista previa secreta de atlas',
+  });
+  const cropperImage = page.getByTestId('container').locator('img');
+  const imageSizes = [cropperImage, mainPreview, secretPreview];
+
+  for (const image of imageSizes) {
+    await expect
+      .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBe(1536);
+    await expect
+      .poll(() =>
+        image.evaluate((node: HTMLImageElement) => node.naturalHeight),
+      )
+      .toBe(1024);
+  }
+
+  const mainSource = await mainPreview.getAttribute('src');
+  expect(mainSource).toMatch(/^blob:/);
+  expect(await cropperImage.getAttribute('src')).toBe(mainSource);
+  expect(await secretPreview.getAttribute('src')).toBe(mainSource);
+  const navigationThumbnail = page
+    .getByRole('button', { name: 'Posición 1: atlas' })
+    .locator('img');
+  expect(await navigationThumbnail.getAttribute('src')).not.toBe(mainSource);
+
+  const slider = page.getByLabel('Zoom');
+  await slider.focus();
+  await page.keyboard.press('End');
+  await expect(page.getByText('4,5×', { exact: true })).toBeVisible();
+  for (const image of imageSizes) {
+    expect(
+      await image.evaluate((node: HTMLImageElement) => ({
+        width: node.naturalWidth,
+        height: node.naturalHeight,
+      })),
+    ).toEqual({ width: 1536, height: 1024 });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('zooms out below unit with a white background across previews, thumbnail and sheet', async ({
   page,
 }) => {
@@ -393,7 +475,7 @@ test('zooms out below unit with a white background across previews, thumbnail an
     name: 'Restablecer encuadre',
   });
   await expect(slider).toHaveAttribute('min', '0.2');
-  await expect(slider).toHaveAttribute('max', '4');
+  await expect(slider).toHaveAttribute('max', '4.5');
   await expect(resetButton).toBeDisabled();
   await expect(page.getByText(/Si alejas por debajo de 1×/)).toBeVisible();
 
