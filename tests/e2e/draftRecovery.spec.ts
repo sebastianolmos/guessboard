@@ -148,17 +148,19 @@ test('autosaves locally, restores after reload and can discard the draft', async
   await expect(
     page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
   ).toBeChecked();
-  await expect(sheet.locator('[data-role="title-bar-text"]')).toHaveText(
+  await expect(sheet).toHaveAttribute('data-theme', 'mystery');
+  await expect(sheet.locator('[data-role="title-text"]')).toHaveText(
     'Animales',
   );
-  const positionTwoMain = sheet.locator(
-    '[data-cell-kind="main"][data-cell-index="1"]',
-  );
-  await expect(positionTwoMain.locator('[data-role="label-text"]')).toHaveText(
-    'José Peña',
-  );
   await expect(
-    positionTwoMain.locator('[data-role="cell-image"]'),
+    sheet.locator(
+      '[data-role="label-text"][data-shape="main"][data-cell-index="1"]',
+    ),
+  ).toHaveText('José Peña');
+  await expect(
+    sheet.locator(
+      'svg[data-role="cell-image"][data-shape="main"][data-cell-index="1"]',
+    ),
   ).toBeVisible();
   await page.waitForFunction(() =>
     Array.from(
@@ -201,6 +203,11 @@ test('autosaves locally, restores after reload and can discard the draft', async
   ).toBeVisible();
   await expect(page.getByText('Recuperamos tu borrador')).toHaveCount(0);
   await expect(page.getByText('0 de 24')).toBeVisible();
+  await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  await expect(page.getByTestId('sheet-preview')).toHaveAttribute(
+    'data-theme',
+    'mystery',
+  );
   expect(errors).toEqual([]);
 });
 

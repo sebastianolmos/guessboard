@@ -167,6 +167,7 @@ test('saves and reopens a named local project with all session state and draft s
     name: string;
     savedAt: number;
     template: { id: string; revision: number };
+    theme: { id: string; revision: number };
     images: Record<string, { fileName: string }>;
     characters: Record<
       string,
@@ -182,7 +183,8 @@ test('saves and reopens a named local project with all session state and draft s
     sheetTitle: string;
   };
   expect(manifest.format).toBe('guessboard-project');
-  expect(manifest.version).toBe(1);
+  expect(manifest.version).toBe(2);
+  expect(manifest.theme).toEqual({ id: 'mystery', revision: 1 });
   expect(manifest.name).toBe('Animales de José');
   expect(Object.keys(manifest.images)).toHaveLength(25);
   expect(Object.keys(manifest.characters)).toHaveLength(25);
@@ -274,17 +276,19 @@ test('saves and reopens a named local project with all session state and draft s
   await expect(
     page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
   ).toBeChecked();
-  await expect(sheet.locator('[data-role="title-bar-text"]')).toHaveText(
+  await expect(sheet).toHaveAttribute('data-theme', 'mystery');
+  await expect(sheet.locator('[data-role="title-text"]')).toHaveText(
     'Animales de José',
   );
-  const positionTwoMain = sheet.locator(
-    '[data-cell-kind="main"][data-cell-index="1"]',
-  );
-  await expect(positionTwoMain.locator('[data-role="label-text"]')).toHaveText(
-    'José Peña',
-  );
   await expect(
-    positionTwoMain.locator('[data-role="cell-image"]'),
+    sheet.locator(
+      '[data-role="label-text"][data-shape="main"][data-cell-index="1"]',
+    ),
+  ).toHaveText('José Peña');
+  await expect(
+    sheet.locator(
+      'svg[data-role="cell-image"][data-shape="main"][data-cell-index="1"]',
+    ),
   ).toBeVisible();
   await page.waitForFunction(() =>
     Array.from(
@@ -324,9 +328,9 @@ test('saves and reopens a named local project with all session state and draft s
     page.getByRole('checkbox', { name: 'Incluir marcas de corte' }),
   ).toBeChecked();
   await expect(
-    sheet
-      .locator('[data-cell-kind="main"][data-cell-index="1"]')
-      .locator('[data-role="label-text"]'),
+    sheet.locator(
+      '[data-role="label-text"][data-shape="main"][data-cell-index="1"]',
+    ),
   ).toHaveText('José Peña');
 
   await navigation(page).getByRole('button', { name: 'Personajes' }).click();

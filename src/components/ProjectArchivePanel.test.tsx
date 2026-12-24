@@ -220,7 +220,7 @@ describe('ProjectArchivePanel', () => {
       expect(savedArchive.archive.manifest.name).toBe('Mi proyecto');
       expect(savedArchive.archive.manifest.version).toBe(2);
       expect(savedArchive.archive.manifest.theme).toEqual({
-        id: 'none',
+        id: 'mystery',
         revision: 1,
       });
       expect(savedArchive.archive.manifest.sheetTitle).toBe('Actual');

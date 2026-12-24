@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { chooseTheme } from './themeHelpers';
 
 const MAIN_SHAPE_ASPECT = 25.5 / (27.9 - 4.7);
 const SECRET_SHAPE_ASPECT = 20.7 / (24.9 - 4.7);
@@ -477,6 +478,7 @@ test('zooms out below unit with a white background across previews, thumbnail an
     .getByRole('navigation', { name: 'Vistas de GuessBoard' })
     .getByRole('button', { name: 'Lámina' })
     .click();
+  await chooseTheme(page, 'none');
 
   const sheet = page.getByTestId('sheet-preview');
   await expect(sheet).toBeVisible();

@@ -1791,6 +1791,9 @@ describe('Sheet preview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
     await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    act(() => {
+      harness.store.getState().setSheetTheme({ id: 'none', revision: 1 });
+    });
     return harness;
   }
 
@@ -2186,6 +2189,9 @@ describe('Sheet rearrangement', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Lámina' }));
     await screen.findByRole('heading', { level: 2, name: 'Lámina' });
+    act(() => {
+      harness.store.getState().setSheetTheme({ id: 'none', revision: 1 });
+    });
     return harness;
   }
 
@@ -2644,7 +2650,7 @@ describe('Sheet final export', () => {
       includeTitleBar: true,
       colorGridLines: true,
       title: 'GuessBoard',
-      theme: { id: 'none', revision: 1 },
+      theme: { id: 'mystery', revision: 1 },
     });
     expect(mockedDownloadPdf).not.toHaveBeenCalled();
 
@@ -2705,7 +2711,10 @@ describe('Sheet final export', () => {
   }, 30_000);
 
   it('shows title bar and side-colored grids by default and toggles them from the options', async () => {
-    await importNamesAndOpenSheet(readyNames);
+    const harness = await importNamesAndOpenSheet(readyNames);
+    act(() => {
+      harness.store.getState().setSheetTheme({ id: 'none', revision: 1 });
+    });
     const sheet = screen.getByTestId('sheet-preview');
 
     expect(
@@ -2800,7 +2809,7 @@ describe('Sheet final export', () => {
     expect(
       screen
         .getByTestId('sheet-preview')
-        .querySelector('[data-role="title-bar-text"]'),
+        .querySelector('[data-role="title-text"]'),
     ).toHaveTextContent('Animales');
 
     fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
@@ -2839,7 +2848,7 @@ describe('Sheet final export', () => {
     expect(
       screen
         .getByTestId('sheet-preview')
-        .querySelector('[data-role="title-bar"]'),
+        .querySelector('[data-role="title-tab"]'),
     ).toBeNull();
   }, 30_000);
 });

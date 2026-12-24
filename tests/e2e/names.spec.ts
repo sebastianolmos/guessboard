@@ -416,19 +416,19 @@ test('renames card names inline with keyboard, blur, Escape, validation and pres
     .click();
   const sheet = page.getByTestId('sheet-preview');
   await expect(
-    sheet
-      .locator('[data-cell-kind="main"][data-cell-index="0"]')
-      .locator('[data-role="label-text"]'),
+    sheet.locator(
+      '[data-role="label-text"][data-shape="main"][data-cell-index="0"]',
+    ),
   ).toHaveText('Luna Nueva');
   await expect(
-    sheet
-      .locator('[data-cell-kind="secret"][data-main-position="1"]')
-      .locator('[data-role="label-text"]'),
+    sheet.locator(
+      '[data-role="label-text"][data-shape="secret"][data-main-position="1"]',
+    ),
   ).toHaveText('Luna Nueva');
   await expect(
-    sheet
-      .locator('[data-cell-kind="main"][data-cell-index="1"]')
-      .locator('[data-role="label-text"]'),
+    sheet.locator(
+      '[data-role="label-text"][data-shape="main"][data-cell-index="1"]',
+    ),
   ).toHaveText('Sol');
   expect(errors).toEqual([]);
 });

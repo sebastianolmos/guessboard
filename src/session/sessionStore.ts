@@ -65,8 +65,8 @@ import {
   DEFAULT_SHEET_TITLE,
 } from '../domain/sheetDrawing';
 import {
-  DEFAULT_SHEET_THEME,
   copySheetThemeSelection,
+  createNewSessionSheetTheme,
   isSupportedSheetThemeSelection,
   type SheetThemeSelection,
 } from '../domain/sheetTheme';
@@ -1077,7 +1077,7 @@ export function createSessionStore(
         nameCorrectionFlow: false,
         sheetSelectionPosition: null,
         visibleSide: 'blue',
-        theme: { ...DEFAULT_SHEET_THEME },
+        theme: createNewSessionSheetTheme(),
         includeCutMarks: false,
         includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
         colorGridLines: DEFAULT_COLOR_GRID_LINES,
@@ -1122,7 +1122,7 @@ export function createSessionStore(
       nameCorrectionFlow: false,
       sheetSelectionPosition: null,
       visibleSide: 'blue',
-      theme: { ...DEFAULT_SHEET_THEME },
+      theme: createNewSessionSheetTheme(),
       includeCutMarks: false,
       includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
       colorGridLines: DEFAULT_COLOR_GRID_LINES,
@@ -1974,7 +1974,7 @@ export function createSessionStore(
           nameCorrectionFlow: false,
           sheetSelectionPosition: null,
           visibleSide: 'blue',
-          theme: { ...DEFAULT_SHEET_THEME },
+          theme: createNewSessionSheetTheme(),
           includeCutMarks: false,
           includeTitleBar: DEFAULT_INCLUDE_TITLE_BAR,
           colorGridLines: DEFAULT_COLOR_GRID_LINES,

@@ -164,7 +164,7 @@ describe('session draft persistence', () => {
     expect(harness.store.getState().sessionHydrated).toBe(true);
     expect(harness.store.getState().draftStatus).toBe('unavailable');
     expect(harness.store.getState().theme).toEqual({
-      id: 'none',
+      id: 'mystery',
       revision: 1,
     });
     expect(
@@ -210,7 +210,7 @@ describe('session draft persistence', () => {
 
     expect(storage.snapshot).not.toBeNull();
     expect(storage.snapshot!.version).toBe(2);
-    expect(storage.snapshot!.theme).toEqual({ id: 'none', revision: 1 });
+    expect(storage.snapshot!.theme).toEqual({ id: 'mystery', revision: 1 });
     expect(storage.snapshot!.sheetTitle).toBe('Animales');
     expect(storage.snapshot!.characters['character-1']!.name).toBe('Ana');
     expect(storage.assets.size).toBe(1);
@@ -395,7 +395,7 @@ describe('session draft persistence', () => {
     expect(futureState.draftError).toMatch(/no reconoce el formato/);
     expect(futureState.draftError).toMatch(/no se ha borrado/i);
     expect(futureState.draftPersistenceBlocked).toBe(true);
-    expect(futureState.theme).toEqual({ id: 'none', revision: 1 });
+    expect(futureState.theme).toEqual({ id: 'mystery', revision: 1 });
     expect(versionStorage.clearCalls).toBe(0);
     expect(versionStorage.rawSnapshot).toEqual({ version: 999, savedAt: 1 });
 
@@ -606,7 +606,7 @@ describe('session draft persistence', () => {
     expect(state.images).toEqual({});
     expect(state.characters).toEqual({});
     expect(state.slots.every((slot) => slot === null)).toBe(true);
-    expect(state.theme).toEqual({ id: 'none', revision: 1 });
+    expect(state.theme).toEqual({ id: 'mystery', revision: 1 });
     expect(state.includeTitleBar).toBe(true);
     expect(state.colorGridLines).toBe(true);
     expect(state.includeCutMarks).toBe(false);

@@ -11,6 +11,7 @@ import {
   decodePDFRawStream,
 } from 'pdf-lib';
 import { expect, test, type Page } from '@playwright/test';
+import { chooseTheme } from './themeHelpers';
 
 const BLUE_SECRET_FIRST = 21;
 const RED_SECRET_FIRST = 4;
@@ -451,6 +452,7 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
   await page.getByRole('button', { name: 'Posición 1: P01' }).click();
   await page.getByLabel('Nombre completo').fill('  José Peña  ');
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  await chooseTheme(page, 'none');
 
   const sheet = page.getByTestId('sheet-preview');
   await sheet.locator('[data-cell-kind="main"][data-cell-index="0"]').click();
@@ -515,7 +517,7 @@ test('downloads the complete blue then red sheet with accents, swaps and optiona
   for (const url of requests) {
     expect(new URL(url).origin).toBe(origin);
   }
-  expect(requests.some((url) => url.includes('/theme-samples/'))).toBe(false);
+  expect(requests.some((url) => url.includes('/theme-samples/'))).toBe(true);
   expect(requests.some((url) => /\/fonts\/[^/]+\.ttf$/.test(url))).toBe(false);
   expect(errors).toEqual([]);
 });
@@ -640,6 +642,7 @@ test('customizes the title bar and side-colored grids from the collapsible optio
     })),
   );
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  await chooseTheme(page, 'none');
 
   const sheet = page.getByTestId('sheet-preview');
   const titleBar = sheet.locator('[data-role="title-bar"]');

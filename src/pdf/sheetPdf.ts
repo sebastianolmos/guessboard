@@ -1,4 +1,4 @@
-import * as fontkit from '@pdf-lib/fontkit';
+import * as fontkitModule from '@pdf-lib/fontkit';
 import {
   LineCapStyle,
   LineJoinStyle,
@@ -67,6 +67,15 @@ import {
   validateThemeFontAssets,
   type ThemeFontAssets,
 } from './themeFonts';
+
+// The browser ESM bundle exposes fontkit through its default export while
+// Node/CJS interop exposes the same members directly; normalize both.
+const fontkit =
+  (
+    fontkitModule as unknown as {
+      default?: typeof fontkitModule;
+    }
+  ).default ?? fontkitModule;
 
 export const SHEET_PDF_FILENAME = 'guessboard-lamina.pdf';
 export const SHEET_PDF_TITLE = 'GuessBoard sheet';

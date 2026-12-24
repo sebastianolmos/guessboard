@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { chooseTheme } from './themeHelpers';
 
 const BLUE_SECRET_ORDER = [
   21, 15, 3, 20, 16, 1, 19, 10, 14, 8, 4, 9, 12, 13, 2, 17, 24, 18, 5, 6, 23,
@@ -114,6 +115,7 @@ test('renders both sheet sides and reflects name and framing edits', async ({
   await expect(
     page.getByRole('heading', { level: 2, name: 'Lámina' }),
   ).toBeFocused();
+  await chooseTheme(page, 'none');
 
   const sheet = page.getByTestId('sheet-preview');
   const blueButton = page.getByRole('button', { name: 'Azul' });
@@ -274,6 +276,7 @@ test('scales the sheet preview uniformly at desktop and tablet sizes', async ({
   await page.goto('/');
   await importImages(page, ['ana', 'bruno', 'carla']);
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  await chooseTheme(page, 'none');
 
   const sheet = page.getByTestId('sheet-preview');
 
@@ -385,6 +388,7 @@ test('shows preview and export together with one side selector, enlargement and 
   await page.goto('/');
   await importImages(page, ['ana', 'bruno']);
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
+  await chooseTheme(page, 'none');
 
   const sideSelector = page.getByRole('group', { name: 'Lado de la lámina' });
   await expect(sideSelector.getByRole('button')).toHaveCount(2);
@@ -502,10 +506,19 @@ test('corrects pending names in sequence and returns to the red side', async ({
   ).toHaveCount(0);
 });
 
-test('keeps Sin tema active and the theme picker and print faces inactive', async ({
+test('defaults new work to Misterio with an active six-choice theme picker', async ({
   page,
 }) => {
+  const errors: string[] = [];
   const requests: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+  });
   page.on('request', (request) => {
     requests.push(request.url());
   });
@@ -515,14 +528,28 @@ test('keeps Sin tema active and the theme picker and print faces inactive', asyn
   await navigation(page).getByRole('button', { name: 'Lámina' }).click();
   const sheet = page.getByTestId('sheet-preview');
   await expect(sheet).toBeVisible();
-  expect(await sheet.getAttribute('data-theme')).toBeNull();
+  await expect(sheet).toHaveAttribute('data-theme', 'mystery');
+  await expect(sheet).toHaveAttribute('data-theme-revision', '1');
+  await expect(sheet.locator('path[data-role="main-frame"]')).toHaveCount(24);
   await expect(
-    page.getByRole('button', { name: /Cambiar tema|Usar tema/ }),
-  ).toHaveCount(0);
-  await expect(page.getByText('Elige un tema')).toHaveCount(0);
-  await expect(page.getByText('Menos tinta')).toHaveCount(0);
-  await expect(page.getByText('Diseño original')).toHaveCount(0);
+    page.getByRole('button', { name: 'Cambiar tema' }),
+  ).toBeVisible();
+  await expect(page.getByText('Misterio', { exact: true })).toBeVisible();
 
-  expect(requests.some((url) => url.includes('/theme-samples/'))).toBe(false);
-  expect(requests.some((url) => /\/fonts\/[^/]+\.ttf$/.test(url))).toBe(false);
+  await page.getByRole('button', { name: 'Cambiar tema' }).click();
+  const group = page.getByRole('radiogroup', { name: 'Elige un tema' });
+  await expect(group.getByRole('radio')).toHaveCount(6);
+  await expect(page.getByRole('radio', { name: 'Misterio' })).toBeChecked();
+  await expect(page.getByText('Menos tinta')).toBeVisible();
+  await expect(page.getByText('Diseño original')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Descargar PDF' })).toHaveCount(
+    0,
+  );
+
+  const origin = new URL(page.url()).origin;
+  for (const url of requests) {
+    expect(new URL(url).origin).toBe(origin);
+  }
+  expect(requests.some((url) => url.includes('/theme-samples/'))).toBe(true);
+  expect(errors).toEqual([]);
 });

@@ -71,8 +71,8 @@ export const MISTERIO_SHEET_THEME: SheetThemeSelection = {
 };
 
 /**
- * Reserved for GB-09 new-work initialization. Live creation keeps the legacy
- * Sin tema setting until the picker and default are activated together.
+ * New-work default after recovery decisions. Restored version 1 drafts and
+ * projects stay on Sin tema through their explicit migrations.
  */
 export const NEW_SESSION_SHEET_THEME: SheetThemeSelection =
   MISTERIO_SHEET_THEME;

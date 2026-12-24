@@ -828,6 +828,8 @@ function renderThemedOperation(
       data-key={operation.key}
       data-character-id={operation.characterId}
       data-shape={operation.shape}
+      data-main-position={operation.mainPosition}
+      data-cell-index={operation.cellIndex}
       x={operation.center.x - operation.widthMm / 2}
       y={operation.center.y}
       transform={
